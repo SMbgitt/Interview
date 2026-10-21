@@ -1,0 +1,75 @@
+
+@startuml
+title ИИ-помощник по подготовке к собеседованию
+left to right direction
+
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+scale 1.2
+
+actor "Кандидат" as Candidate
+
+rectangle "Система подготовки к собеседованию" {
+
+  package "1. Диагностика" {
+    usecase "Выбрать направление\nи целевой уровень" as UC1
+    usecase "Пройти входной тест" as UC2
+    usecase "Ответить на вопросы\nдиагностики" as UC3
+    usecase "Определить стартовый\nуровень" as UC4
+    usecase "Сформировать план\nподготовки" as UC5
+
+    UC2 ..> UC3 : <<include>>
+    UC2 ..> UC4 : <<include>>
+    UC2 ..> UC5 : <<include>>
+  }
+
+  package "2. Обучение" {
+    usecase "Пройти учебный этап" as UC6
+    usecase "Изучить материал" as UC7
+    usecase "Ответить на тренировочные\nвопросы" as UC8
+    usecase "Получить разбор\nошибок" as UC9
+    usecase "Повторить тему" as UC10
+
+    UC6 ..> UC7 : <<include>>
+    UC6 ..> UC8 : <<include>>
+    UC9 ..> UC8 : <<extend>>
+  }
+
+  package "3. Собеседования" {
+    usecase "Пройти интервью\nпо теме" as UC11
+    usecase "Пройти итоговое\nсобеседование" as UC12
+    usecase "Ответить на вопросы\nинтервью" as UC13
+    usecase "Получить оценку\nи отчёт" as UC14
+    usecase "Запросить подсказку" as UC15
+    usecase "Прослушать вопрос" as UC16
+
+    UC11 ..> UC13 : <<include>>
+    UC12 ..> UC13 : <<include>>
+    UC11 ..> UC14 : <<include>>
+    UC12 ..> UC14 : <<include>>
+    UC15 ..> UC13 : <<extend>>
+    UC16 ..> UC13 : <<extend>>
+  }
+
+  package "4. Результаты и прогресс" {
+    usecase "Просмотреть историю\nи прогресс" as UC17
+    usecase "Оценить усвоение\nматериала" as UC18
+    usecase "Оставить отзыв" as UC19
+  }
+}
+
+Candidate -- UC1
+Candidate -- UC2
+Candidate -- UC6
+Candidate -- UC10
+Candidate -- UC11
+Candidate -- UC12
+Candidate -- UC15
+Candidate -- UC16
+Candidate -- UC17
+Candidate -- UC18
+Candidate -- UC19
+
+@enduml

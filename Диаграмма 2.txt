@@ -1,0 +1,40 @@
+
+@startuml
+title Администрирование и внешние сервисы
+left to right direction
+
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+scale 1.2
+
+actor "Администратор" as Admin
+actor "Внешний LLM API\n(ИИ-модель)" as LLM
+actor "Сервис синтеза речи\n(TTS)" as TTS
+
+rectangle "Система подготовки к собеседованию" {
+
+  package "Администрирование" {
+    usecase "Управлять банком\nвопросов" as UC1
+    usecase "Управлять учебными\nматериалами" as UC2
+    usecase "Настраивать критерии\nоценки" as UC3
+  }
+
+  package "Работа с ИИ" {
+    usecase "Анализировать ответы\nи формировать рекомендации" as UC4
+    usecase "Генерировать вопросы" as UC5
+    usecase "Озвучивать вопросы" as UC6
+  }
+}
+
+Admin -- UC1
+Admin -- UC2
+Admin -- UC3
+
+LLM -- UC4
+LLM -- UC5
+
+TTS -- UC6
+
+@enduml
