@@ -30,12 +30,11 @@ public class CatalogService {
         return qualifications.findAllByOrderByRankAscNameAscIdAsc();
     }
 
-    public List<Direction> directions(Long levelId) {
-        if (levelId == null) {
-            return directions.findAllByOrderByNameAscIdAsc();
+    public List<Direction> directions(Long levelId, String term) {
+        if (levelId != null) {
+            qualification(levelId);
         }
-        qualification(levelId);
-        return directions.findAllByLevelIdOrderByNameAscIdAsc(levelId);
+        return directions.search(levelId, term);
     }
 
     public Qualification qualification(long id) {

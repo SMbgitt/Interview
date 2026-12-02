@@ -94,50 +94,6 @@ a { text-underline-offset: .2em; }
     border-radius: var(--radius);
     box-shadow: 0 .11rem .2rem #2230630b;
 }
-.catalog-hero {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    min-height: 23rem;
-    padding: clamp(1.55rem, 5.5vw, 4rem);
-    border-radius: 1.55rem;
-    background: linear-gradient(110deg, #121828 37%, #263266 100%);
-    color: white;
-}
-.hero-copy { position: relative; z-index: 1; }
-.hero-copy h1 { font-size: clamp(2.2rem, 5.5vw, 4.4rem); line-height: 1.01; max-width: 55rem; }
-.hero-copy p { color: #dbe1fa; font-size: clamp(1rem, 2vw, 1.15rem); max-width: 32rem; margin-block: 1.2rem 1.6rem; }
-.hero-copy .btn { padding: .65rem 1.05rem; }
-.hero-copy .btn span { margin-left: .4rem; }
-.hero-art {
-    position: absolute;
-    top: 50%;
-    right: 3%;
-    display: grid;
-    place-items: center;
-    width: clamp(13rem, 29vw, 22rem);
-    aspect-ratio: 1;
-    transform: translateY(-50%);
-}
-.orbit { position: absolute; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #919ed55e; }
-.orbit-inner { width: 70%; }
-.orbit-dot { position: absolute; width: .75rem; height: .75rem; border-radius: 50%; background: var(--lime); top: 19%; right: 9%; }
-.hero-glyph {
-    border: 1px solid #9fa9de85;
-    background: #6171c839;
-    border-radius: 1.8rem;
-    display: grid;
-    place-items: center;
-    width: 45%;
-    aspect-ratio: 1;
-    font-size: clamp(3rem, 11vw, 7rem);
-    line-height: 1;
-    color: var(--lime);
-    transform: rotate(-12deg);
-}
-
 .catalog-programs { padding-top: 2.45rem; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; }
 .section-header h2, .section-header h1 { margin: 0; }
@@ -205,16 +161,11 @@ a { text-underline-offset: .2em; }
 .row-actions, .pagination-links { gap: .45rem; }
 .pagination-links { display: flex; margin-top: 1rem; }
 
-@media (max-width: 900px) {
-    .hero-art { opacity: .46; right: 1%; }
-}
 @media (max-width: 680px) {
     .header-content { flex-wrap: wrap; gap: .5rem 1rem; padding-block: .6rem; }
     .nav-links { order: 2; width: 100%; }
     .nav-account { gap: .55rem; }
     .account-name { max-width: 7rem; }
-    .catalog-hero { min-height: 19rem; }
-    .hero-art { right: -5rem; opacity: .35; }
     .section-header { align-items: flex-start; flex-direction: column; }
     .detail-grid { grid-template-columns: minmax(0, 1fr); }
     .admin-table .row-actions { align-items: stretch; flex-wrap: wrap; }

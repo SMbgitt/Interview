@@ -38,13 +38,20 @@ public class CatalogController {
     }
 
     @GetMapping("/catalog")
-    public String index(@RequestParam(required = false) Long level, Model model) {
+    public String index(@RequestParam(required = false) Long level,
+                        @RequestParam(defaultValue = "") String q, Model model) {
+        String term = q.strip();
+        if (term.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Поисковый запрос слишком длинный");
+        }
         var qualifications = catalog.qualifications();
+        model.addAttribute("catalogHome", true);
         model.addAttribute("qualifications", qualifications);
         model.addAttribute("qualificationNames", qualifications.stream()
                 .collect(Collectors.toMap(Qualification::getId, Qualification::getName)));
         model.addAttribute("selectedLevel", level);
-        model.addAttribute("directions", catalog.directions(level));
+        model.addAttribute("searchTerm", term);
+        model.addAttribute("directions", catalog.directions(level, term));
         return "catalog/index";
     }
 

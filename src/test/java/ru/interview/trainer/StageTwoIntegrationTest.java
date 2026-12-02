@@ -191,6 +191,23 @@ class StageTwoIntegrationTest {
     }
 
     @Test
+    void searchesCatalogByNameAndDescriptionWithQualification() throws Exception {
+        long qualification = id("SELECT level_id FROM directions WHERE id = ?", demoDirection());
+        mvc.perform(get("/catalog").param("q", "  BACKEND  "))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Java Backend Junior")));
+        mvc.perform(get("/catalog").param("q", "PostgreSQL").param("level", String.valueOf(qualification)))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Java Backend Junior")))
+                .andExpect(content().string(containsString("Сбросить")));
+        mvc.perform(get("/catalog").param("q", "%"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Программы не найдены")))
+                .andExpect(content().string(not(containsString("Java Backend Junior"))));
+        mvc.perform(get("/catalog").param("q", "a".repeat(101))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void runningDemoLoaderAgainKeepsTheSameCatalog() throws Exception {
         long direction = demoDirection();
         long questionCount = id("SELECT count(*) FROM questions");
