@@ -10,12 +10,12 @@
 
 ## Локальный запуск
 
-Нужны JDK 21, Maven 3.6.3+ и Docker с Compose. Выполняйте команды из корня репозитория в PowerShell.
+Нужны JDK 21 и Docker с Compose. Maven Wrapper скачает Maven при первом запуске. Выполняйте команды из корня репозитория в PowerShell.
 
 ```powershell
 $env:POSTGRES_PASSWORD = Read-Host "Пароль локальной PostgreSQL" -MaskInput
 docker compose up -d --wait
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
 Откройте [http://localhost:8080/catalog](http://localhost:8080/catalog). Гости могут просматривать каталог и читать материалы. Зарегистрированный пользователь получает роль `USER` и может оставлять отзывы о направлении, разделе и теме. Панель `/admin` доступна только роли `ADMIN`.
@@ -35,7 +35,7 @@ $env:SPRING_PROFILES_ACTIVE = "demo"
 $env:APP_ADMIN_USERNAME = "demo_admin"
 $env:APP_ADMIN_EMAIL = "demo-admin@example.test"
 $env:APP_ADMIN_PASSWORD = Read-Host "Пароль администратора" -MaskInput
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
 Профиль `demo` однократно загружает программу Java Backend Junior в текущую базу. В ней два раздела, четыре темы и четыре материала, 44 вопроса и восемь тестов, охватывающих все пять режимов. Для демонстрации держите отдельную базу. Отключение профиля сохраняет уже загруженный каталог.
@@ -48,6 +48,6 @@ mvn spring-boot:run
 
 ## Интеграционные тесты
 
-`mvn clean verify` запускает тесты на PostgreSQL 17 через Testcontainers. Compose для этого не требуется. Для прогона без Docker задайте `TEST_JDBC_URL`, `TEST_DB_USER` и `TEST_DB_PASSWORD` для отдельной пустой тестовой базы PostgreSQL 17. Пользователю базы потребуются права на создание таблиц и отдельной схемы для сценариев второго этапа.
+`.\mvnw.cmd clean verify` запускает тесты на PostgreSQL 17 через Testcontainers. Compose для этого не требуется. Для прогона без Docker задайте `TEST_JDBC_URL`, `TEST_DB_USER` и `TEST_DB_PASSWORD` для отдельной пустой тестовой базы PostgreSQL 17. Пользователю базы потребуются права на создание таблиц и отдельной схемы для сценариев второго этапа.
 
 Результаты проверок и скриншоты приведены в [DEFENSE.md](docs/DEFENSE.md).
