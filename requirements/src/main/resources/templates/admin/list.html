@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${section.title}, ~{::main})}">
+<main id="main" class="container main-area">
+    <a class="back-link" th:href="@{/admin}">← Администрирование</a>
+    <div class="section-header detail-heading">
+        <h1 th:text="${section.title}"></h1>
+        <a class="btn btn-primary" th:if="${section.editable}" th:href="@{/admin/{path}/new(path=${section.path})}">Добавить запись</a>
+    </div>
+    <p class="alert alert-success" role="status" th:if="${notice != null}" th:text="${notice}"></p>
+    <p class="alert alert-danger" role="alert" th:if="${error != null}" th:text="${error}"></p>
+    <p class="panel empty-state" th:if="${#lists.isEmpty(page.rows)}">Записи пока не добавлены.</p>
+    <div class="panel table-responsive" th:unless="${#lists.isEmpty(page.rows)}">
+        <table class="table admin-table align-middle mb-0">
+            <thead>
+            <tr><th scope="col">ID</th><th scope="col">Запись</th><th scope="col">Действия</th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${page.rows}">
+                <td th:text="${item.id}"></td>
+                <td><span class="record-label" th:text="${item.label}"></span>
+                    <small class="d-block text-secondary" th:if="${!item.detail.isBlank()}" th:text="${item.detail}"></small></td>
+                <td>
+                    <div class="row-actions">
+                        <a class="btn btn-sm btn-outline-primary" th:if="${section.editable}"
+                           th:href="@{/admin/{path}/{id}/edit(path=${section.path},id=${item.id})}">Изменить</a>
+                        <form th:action="@{/admin/{path}/{id}/delete(path=${section.path},id=${item.id})}" method="post"
+                              data-confirm="Удалить эту запись?">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pagination-links" th:if="${pageNumber > 0 or page.hasNext}" aria-label="Страницы списка">
+        <a class="btn btn-outline-primary" th:if="${pageNumber > 0}" th:href="@{/admin/{path}(path=${section.path},page=${pageNumber - 1})}">Назад</a>
+        <a class="btn btn-outline-primary" th:if="${page.hasNext}" th:href="@{/admin/{path}(path=${section.path},page=${pageNumber + 1})}">Далее</a>
+    </nav>
+</main>
+</html>

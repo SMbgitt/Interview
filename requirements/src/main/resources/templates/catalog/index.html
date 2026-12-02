@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Каталог', ~{::main})}">
+<main id="main" class="container main-area">
+    <section class="catalog-hero">
+        <div class="hero-copy">
+            <h1>Подготовка к<br class="d-none d-md-inline"> собеседованию</h1>
+            <p>Выберите направление по своей квалификации. Откройте программу и изучайте материалы в удобном темпе.</p>
+            <a class="btn btn-lime" href="#programs">Смотреть программы <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+            <span class="orbit orbit-outer"></span><span class="orbit orbit-inner"></span>
+            <span class="hero-glyph">⌁</span><span class="orbit-dot"></span>
+        </div>
+    </section>
+
+    <section id="programs" class="catalog-programs">
+        <div class="section-header">
+            <h2>Профессиональные направления</h2>
+            <form class="filter-form" th:action="@{/catalog}" method="get">
+                <label class="visually-hidden" for="level">Квалификация</label>
+                <select class="form-select" id="level" name="level">
+                    <option value="">Все квалификации</option>
+                    <option th:each="item : ${qualifications}" th:value="${item.id}"
+                            th:text="${item.name}" th:selected="${item.id == selectedLevel}"></option>
+                </select>
+                <button class="btn btn-outline-primary" type="submit">Показать</button>
+            </form>
+        </div>
+        <p class="panel empty-state" th:if="${#lists.isEmpty(directions)}">В каталоге пока нет программ по выбранной квалификации.</p>
+        <div class="program-grid" th:unless="${#lists.isEmpty(directions)}">
+            <article class="panel program-card" th:each="item : ${directions}">
+                <span class="level-pill" th:text="${qualificationNames[item.levelId]}"></span>
+                <h3><a th:href="@{/catalog/directions/{id}(id=${item.id})}" th:text="${item.name}"></a></h3>
+                <p th:if="${item.description != null}" th:text="${item.description}"></p>
+                <a class="program-link" th:href="@{/catalog/directions/{id}(id=${item.id})}">Открыть программу <span aria-hidden="true">→</span></a>
+            </article>
+        </div>
+    </section>
+</main>
+</html>

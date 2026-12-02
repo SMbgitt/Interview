@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${material.title}, ~{::main})}">
+<main id="main" class="container main-area">
+    <a class="back-link" th:href="@{${parent.path}}" th:text="${'← ' + parent.name}"></a>
+    <div class="detail-heading"><h1 th:text="${material.title}"></h1></div>
+    <article class="panel material-content" th:text="${content}"></article>
+</main>
+</html>

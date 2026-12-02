@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(pageTitle, body)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${pageTitle + ' · Интервью'}">Интервью</title>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script defer th:src="@{/js/app.js}"></script>
+</head>
+<body>
+<a class="visually-hidden-focusable skip-link" href="#main">К содержанию</a>
+<header class="site-header">
+    <nav class="container header-content" aria-label="Основная навигация">
+        <a class="brand" th:href="@{/catalog}"><span class="brand-mark" aria-hidden="true">⌁</span> Интервью</a>
+        <div class="nav-links">
+            <a th:href="@{/catalog}">Каталог</a>
+            <a th:if="${administrator}" th:href="@{/admin}">Администрирование</a>
+        </div>
+        <div class="nav-account">
+            <a th:if="${viewer == null}" th:href="@{/login}">Войти</a>
+            <a th:if="${viewer == null}" class="btn btn-lime btn-sm" th:href="@{/register}">Регистрация</a>
+            <span th:if="${viewer != null}" class="account-name" th:text="${viewer}"></span>
+            <form th:if="${viewer != null}" th:action="@{/logout}" method="post">
+                <button class="btn btn-outline-light btn-sm" type="submit">Выйти</button>
+            </form>
+        </div>
+    </nav>
+</header>
+<th:block th:replace="${body}"></th:block>
+<footer class="site-footer">
+    <div class="container">Интервью <span aria-hidden="true">/</span> Тренажёр профессиональных собеседований</div>
+</footer>
+</body>
+</html>

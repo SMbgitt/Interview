@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${heading}, ~{::main})}">
+<main id="main" class="container main-area">
+    <a class="back-link" th:href="@{${parent.path}}" th:text="${'← ' + parent.name}"></a>
+    <div class="detail-heading">
+        <span class="level-pill" th:if="${qualification != null}" th:text="${qualification}"></span>
+        <h1 th:text="${heading}"></h1>
+        <p class="lead text-secondary" th:if="${description != null}" th:text="${description}"></p>
+    </div>
+
+    <div class="detail-grid">
+        <section>
+            <h2 th:text="${section}"></h2>
+            <p class="panel empty-state" th:if="${#lists.isEmpty(entries)}">Записи пока не добавлены.</p>
+            <div class="panel entry-links" th:unless="${#lists.isEmpty(entries)}">
+                <a th:each="entry : ${entries}" th:href="@{${entry.path}}">
+                    <span th:text="${entry.name}"></span><span aria-hidden="true">→</span>
+                </a>
+            </div>
+        </section>
+
+        <section id="reviews">
+            <h2>Отзывы</h2>
+            <div class="panel review-panel">
+                <p class="alert alert-success" role="status" th:if="${notice != null}" th:text="${notice}"></p>
+                <p class="text-secondary" th:if="${#lists.isEmpty(reviews)}">Отзывов пока нет.</p>
+                <article class="review-entry" th:each="review : ${reviews}">
+                    <strong th:text="${review.rate + ' из 5'}"></strong>
+                    <p class="review-text" th:text="${review.comment}"></p>
+                </article>
+                <p class="mb-0" th:if="${viewer == null}"><a th:href="@{/login}">Войдите</a>, чтобы оставить отзыв.</p>
+                <form class="stack" th:if="${viewer != null}"
+                      th:action="@{/catalog/reviews/{target}/{id}(target=${reviewType},id=${reviewTargetId})}" method="post">
+                    <div>
+                        <label class="form-label" for="rate">Оценка</label>
+                        <select class="form-select" name="rate" id="rate" required>
+                            <option value="">Выберите оценку</option>
+                            <option th:each="rate : ${#numbers.sequence(5, 1, -1)}" th:value="${rate}" th:text="${rate}"></option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="comment">Что вы думаете?</label>
+                        <textarea class="form-control" rows="3" name="comment" id="comment" maxlength="2000" required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary">Опубликовать отзыв</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</main>
+</html>

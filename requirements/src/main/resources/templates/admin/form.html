@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${section.title}, ~{::main})}">
+<main id="main" class="container main-area">
+    <a class="back-link" th:href="@{/admin/{path}(path=${section.path})}" th:text="${'← ' + section.title}"></a>
+    <div class="detail-heading"><h1 th:text="${id == null ? 'Новая запись' : 'Редактирование записи'}"></h1></div>
+    <form class="panel editor-panel stack"
+          th:action="@{${'/admin/' + section.path + (id == null ? '' : '/' + id)}}" method="post">
+        <p class="alert alert-danger" role="alert" th:if="${error != null}" th:text="${error}"></p>
+        <div th:each="field : ${section.fields}" th:with="value=${values[field.name()]},kind=${field.kind().name()}">
+            <div class="form-check" th:if="${kind == 'FLAG'}">
+                <input class="form-check-input" type="checkbox" value="true" th:id="${field.name()}"
+                       th:name="${field.name()}" th:checked="${value == 'true'}">
+                <label class="form-check-label" th:for="${field.name()}" th:text="${field.label()}"></label>
+            </div>
+            <th:block th:unless="${kind == 'FLAG'}">
+                <label class="form-label" th:for="${field.name()}" th:text="${field.label()}"></label>
+                <select class="form-select" th:if="${choices.containsKey(field.name())}" th:id="${field.name()}"
+                        th:name="${field.name()}" required>
+                    <option value="">Выберите значение</option>
+                    <option th:each="option : ${choices[field.name()]}" th:value="${option.value()}"
+                            th:text="${option.label()}" th:selected="${option.value() == value}"></option>
+                </select>
+                <textarea class="form-control" th:if="${kind == 'NOTE' or kind == 'MATERIAL'}"
+                          th:id="${field.name()}" th:name="${field.name()}" th:required="${field.required()}"
+                          th:attr="rows=${kind == 'MATERIAL' ? 12 : 4},maxlength=${kind == 'MATERIAL' ? 20000 : field.max()}"
+                          th:text="${value}"></textarea>
+                <input class="form-control" th:if="${kind == 'TEXT'}" th:id="${field.name()}" th:name="${field.name()}"
+                       th:value="${value}" th:attr="maxlength=${field.max()}" th:required="${field.required()}">
+                <input class="form-control" th:if="${kind == 'NUMBER'}" type="number" th:id="${field.name()}"
+                       th:name="${field.name()}" th:value="${value}" th:min="${field.min()}" th:max="${field.max()}" required>
+            </th:block>
+        </div>
+        <div class="row-actions">
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+            <a class="btn btn-outline-primary" th:href="@{/admin/{path}(path=${section.path})}">Отмена</a>
+        </div>
+    </form>
+</main>
+</html>

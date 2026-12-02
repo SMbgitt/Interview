@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Администрирование', ~{::main})}">
+<main id="main" class="container main-area">
+    <div class="detail-heading"><h1>Администрирование</h1></div>
+    <div class="admin-grid">
+        <section class="panel admin-group">
+            <h2>Каталог</h2>
+            <div class="entry-links">
+                <a th:each="item : ${sections}" th:if="${item.ordinal() lt 5}" th:href="@{/admin/{path}(path=${item.path})}">
+                    <span th:text="${item.title}"></span><span aria-hidden="true">→</span>
+                </a>
+            </div>
+        </section>
+        <section class="panel admin-group">
+            <h2>Банк тестов</h2>
+            <div class="entry-links">
+                <a th:each="item : ${sections}" th:if="${item.ordinal() ge 5 and item.editable}" th:href="@{/admin/{path}(path=${item.path})}">
+                    <span th:text="${item.title}"></span><span aria-hidden="true">→</span>
+                </a>
+            </div>
+        </section>
+        <section class="panel admin-group">
+            <h2>Модерация</h2>
+            <div class="entry-links">
+                <a th:href="@{/admin/reviews}"><span>Отзывы</span><span aria-hidden="true">→</span></a>
+            </div>
+        </section>
+    </div>
+</main>
+</html>

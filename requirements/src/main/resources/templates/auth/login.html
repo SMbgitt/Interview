@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Вход', ~{::main})}">
+<main id="main" class="container auth-area">
+    <section class="panel auth-panel">
+        <h1>Вход в аккаунт</h1>
+        <p class="text-secondary">Введите логин и пароль.</p>
+        <p class="alert alert-success" th:if="${param.registered != null}" role="status">Аккаунт создан. Теперь можно войти.</p>
+        <p class="alert alert-success" th:if="${param.logout != null}" role="status">Вы вышли из аккаунта.</p>
+        <p class="alert alert-danger" th:if="${param.error != null}" role="alert">Неверный логин или пароль.</p>
+        <form class="stack" th:action="@{/login}" method="post">
+            <div>
+                <label class="form-label" for="username">Логин</label>
+                <input class="form-control" id="username" name="username" autocomplete="username" required autofocus maxlength="100">
+            </div>
+            <div>
+                <label class="form-label" for="password">Пароль</label>
+                <div class="input-group">
+                    <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+                    <button class="btn btn-outline-secondary" type="button" data-password-toggle="password" hidden>Показать</button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Войти</button>
+        </form>
+        <p class="auth-alternative">Впервые здесь? <a th:href="@{/register}">Создать аккаунт</a></p>
+    </section>
+</main>
+</html>

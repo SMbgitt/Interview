@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Регистрация', ~{::main})}">
+<main id="main" class="container auth-area">
+    <section class="panel auth-panel">
+        <h1>Создать аккаунт</h1>
+        <p class="text-secondary">Аккаунт позволит оставлять отзывы в каталоге.</p>
+        <form class="stack" th:action="@{/register}" th:object="${registration}" method="post">
+            <ul class="alert alert-danger error-list" th:if="${#fields.hasAnyErrors()}" role="alert">
+                <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+            </ul>
+            <div>
+                <label class="form-label" for="username">Логин</label>
+                <input class="form-control" th:field="*{username}" autocomplete="username"
+                       minlength="3" maxlength="100" required autofocus>
+                <div class="form-text">Латинские буквы, цифры, точка, дефис или подчёркивание.</div>
+            </div>
+            <div>
+                <label class="form-label" for="email">Электронная почта</label>
+                <input class="form-control" type="email" th:field="*{email}" autocomplete="email" maxlength="254" required>
+            </div>
+            <div>
+                <label class="form-label" for="password">Пароль</label>
+                <div class="input-group">
+                    <input class="form-control" id="password" name="password" type="password"
+                           autocomplete="new-password" minlength="8" maxlength="72" required>
+                    <button class="btn btn-outline-secondary" type="button" data-password-toggle="password" hidden>Показать</button>
+                </div>
+                <div class="form-text">От 8 символов, максимум 72 байта в UTF-8.</div>
+            </div>
+            <button type="submit" class="btn btn-primary">Зарегистрироваться</button>
+        </form>
+        <p class="auth-alternative">Уже есть аккаунт? <a th:href="@{/login}">Войти</a></p>
+    </section>
+</main>
+</html>

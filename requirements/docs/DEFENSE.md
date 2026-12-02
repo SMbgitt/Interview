@@ -19,3 +19,44 @@
 - До установки Docker интеграционные тесты подключались к локальному PostgreSQL через `TEST_JDBC_URL`.
 - После установки Docker Desktop 4.101.0 команда `docker compose up -d --wait` запустила PostgreSQL 17.12. Контейнер прошёл проверку готовности, а запрос `SELECT version()` подтвердил версию сервера. Временный проект Compose и его том удалены после проверки.
 - Повторный `mvn clean verify` запустил отдельный PostgreSQL 17.12 через Testcontainers. Flyway применил и провалидировал V1–V3. Все 23 теста прошли без ошибок и пропусков, Maven собрал исполняемый JAR.
+
+## Этап 2. Аккаунты, каталог и администрирование
+
+- Регистрация создаёт `USER`. Spring Security использует серверную сессию, BCrypt и CSRF. Опциональный администратор создаётся с параметрами окружения `APP_ADMIN_*`. Поля регистрации и роль разделены на уровне модели. Попытка передать `role=ADMIN` при регистрации оставляет аккаунту роль `USER`.
+- Гости могут открыть направление, квалификацию, раздел, тему и материал. Для публикации отзыва требуется вход. Автор определяется по сессии. В админке доступны просмотр и удаление отзывов.
+- Админка управляет квалификациями, направлениями, разделами, темами, материалами, тестами, типами вопросов, вопросами и вариантами. Один набор форм использует фиксированный список разделов и полей. `AdminService` выполняет записи в транзакции. `QuestionBankRules` проверяет согласованность теста, темы и формата вопроса. Внешние ключи PostgreSQL защищают используемые записи от удаления.
+- Вопросы и варианты можно архивировать. Эталон, критерии, правильные варианты и подсказки доступны администратору. В кандидательском каталоге эти поля отсутствуют.
+- Профиль `demo` добавляет Java Backend Junior через отдельный журнал Flyway. В программе два раздела, четыре темы, четыре материала и восемь тестов всех пяти режимов. Из 44 вопросов 12 входят во входную диагностику, восемь в тренировочный тест, 12 в тематические собеседования, четыре в пробное и восемь в итоговое. В диагностике по три закрытых вопроса разной сложности на каждую тему.
+
+### Новые файлы
+
+| Пакет или каталог | Файлы |
+|---|---|
+| `auth` | `UserAccount.java`, `UserAccountRepository.java`, `RegistrationForm.java`, `AccountService.java`, `AccountController.java` |
+| `config` | `SecurityConfiguration.java`, `AdministratorInitialization.java`, `DemoInitialization.java`, `Navigation.java` |
+| `catalog` | `Qualification.java`, `Direction.java`, `Chapter.java`, `Topic.java`, `Material.java`, соответствующие пять файлов `*Repository.java`, `CatalogService.java`, `CatalogController.java`, `MaterialStorage.java` |
+| `assessment` | `AssessmentTest.java`, `QuestionType.java`, `Question.java`, `QuestionAnswer.java` |
+| `review` | `Review.java`, `ReviewRepository.java`, `ReviewService.java` |
+| `admin` | `AdminSection.java`, `AdminRepository.java`, `AdminService.java`, `AdminController.java`, `AdminValidationException.java`, `QuestionBankRules.java` |
+| `db` | `migration/V4__question_bank.sql`, `demo/V1__java_backend_junior.sql` |
+| `materials/demo` | `java-core.txt`, `collections.txt`, `http.txt`, `sql.txt` |
+| `templates` | `layout.html`, `error.html`, `auth/login.html`, `auth/register.html`, `catalog/index.html`, `catalog/detail.html`, `catalog/material.html`, `admin/index.html`, `admin/list.html`, `admin/form.html` |
+| `static` | `css/app.css`, `js/app.js` |
+| `src/test` | `StageTwoIntegrationTest.java` |
+| `docs/screenshots` | Десять PNG, ссылки приведены ниже |
+
+Обновлены `pom.xml`, `.gitignore`, `PostgreSqlIntegrationTest.java`, `README.md`, `DATABASE.md` и этот отчёт.
+
+### Проверки 2 декабря 2026 года
+
+- `mvn clean verify` на Java 21.0.13.1 и Maven 3.9.11 завершился успешно. На PostgreSQL 17.12 в Testcontainers прошли 23 теста первого этапа и девять новых. Ошибок и пропусков нет. Проверены регистрация, BCrypt, CSRF, роли и выход, открытие каталога и материалов, операции админки, целостность банка, модерация и повторный запуск загрузчика демонстрации.
+- Исполняемый JAR запущен с PostgreSQL 17.12 через Docker Compose. Для проверки обновления в отдельной базе сначала запустили версию этапа 1 с V1–V3 и добавили тип `SINGLE` с собственным названием. При запуске версии этапа 2 Flyway применил V4 и сохранил существующую запись. Профиль `demo` загрузил программу отдельной миграцией.
+- В Microsoft Edge проверены каталог и материалы, регистрация, вход и выход, отказ обычному пользователю в доступе к админке, создание, изменение и удаление квалификации и модерация отзыва. Мобильный каталог проверен на ширине 390 px. Временная база Docker Compose удалена после проверки.
+- Проблем, блокирующих второй этап, не выявлено. Mockito напечатал предупреждение о динамическом подключении Java-агента. На текущем JDK тесты прошли. Старые версии локальных файлов материалов остаются в хранилище после замены или удаления записи. Для отката незавершённой операции новый файл удаляется.
+
+### Скриншоты
+
+- [Каталог](screenshots/01-catalog.png), [направление](screenshots/02-direction.png), [тема](screenshots/03-topic.png), [материал](screenshots/04-material.png).
+- [Регистрация](screenshots/05-registration.png), [вход](screenshots/06-login.png).
+- [Панель администратора](screenshots/07-admin.png), [банк вопросов](screenshots/08-question-bank.png), [редактор вопроса](screenshots/09-question-editor.png).
+- [Каталог на мобильном экране](screenshots/10-catalog-mobile.png).
