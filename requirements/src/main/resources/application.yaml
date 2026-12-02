@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: interview-trainer
+  datasource:
+    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:interview}}
+    username: ${POSTGRES_USER:interview}
+    password: ${POSTGRES_PASSWORD}
+  flyway:
+    enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
