@@ -1,0 +1,42 @@
+.notebook .back-link, .notebook .entry-links a { color: var(--accent); }
+.notebook .entry-links a:hover { background: var(--paper); }
+.notebook .text-secondary, .notebook .form-text { color: var(--muted) !important; }
+.notebook .btn-primary, .notebook .btn-outline-primary {
+    --bs-btn-color: var(--accent-text);
+    --bs-btn-bg: var(--accent);
+    --bs-btn-border-color: var(--line);
+    --bs-btn-hover-color: var(--accent-text);
+    --bs-btn-hover-bg: var(--accent-hover);
+    --bs-btn-hover-border-color: var(--line);
+}
+.study-page h1 { font-size: clamp(2rem, 5vw, 3.35rem); margin-bottom: 1.15rem; }
+.study-page h2 { font-size: clamp(1.3rem, 3vw, 1.85rem); }
+.study-intro { display: grid; grid-template-columns: 1.25fr 1fr; gap: 2rem; align-items: center; }
+.study-intro p { max-width: 39rem; color: var(--muted); }
+.study-panel { padding: clamp(1rem, 4vw, 2rem); margin-block: 1rem 1.7rem; }
+.study-error { color: var(--accent); font-weight: 650; }
+.study-progress-label { color: var(--muted); font-weight: 650; margin-bottom: .45rem; }
+.study-progress { display: block; width: min(100%, 40rem); height: 1rem; accent-color: var(--accent); }
+.study-choices { display: grid; gap: .55rem; }
+.study-choices legend { font-size: 1rem; color: var(--muted); }
+.study-choice { display: flex; align-items: baseline; gap: .65rem; padding: .8rem 1rem; border: 1px solid var(--edge); border-radius: .55rem .65rem .5rem .7rem; cursor: pointer; }
+.study-choice input { accent-color: var(--accent); flex: 0 0 auto; }
+.study-choice:has(input:checked) { border-color: var(--accent); background: var(--paper); }
+.study-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: .8rem;
+    max-width: 35rem;
+    margin-block: 1rem 1.7rem;
+}
+.study-metrics .study-panel { margin: 0; }
+.study-metrics .study-panel strong { display: block; color: var(--accent); font-size: 2rem; }
+.study-topics article + article { border-top: 1px dotted var(--edge); margin-top: 1rem; padding-top: 1rem; }
+.study-topics h3 { font-size: 1.1rem; }
+.study-topics p { margin-bottom: .4rem; }
+.study-feedback { margin-block: .6rem; padding: .8rem 1rem; }
+.study-feedback summary { cursor: pointer; font-weight: 650; }
+.study-feedback-body { padding: .75rem .4rem 0; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+    .study-intro { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+}

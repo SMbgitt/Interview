@@ -150,6 +150,7 @@
     color: var(--accent-text);
     box-shadow: .18rem .2rem 0 var(--shadow);
     font-weight: 760;
+    transition: none;
 }
 .notebook .notebook-primary:hover { background: var(--accent-hover); }
 .desk-art { aspect-ratio: 3 / 2; background: center / contain no-repeat; }

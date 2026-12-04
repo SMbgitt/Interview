@@ -6,38 +6,41 @@
     <title th:text="${pageTitle + ' · Интервью'}">Интервью</title>
     <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
-    <link rel="stylesheet" th:if="${catalogHome}" th:href="@{/css/catalog-home.css}">
-    <script th:if="${catalogHome}" th:src="@{/js/catalog-theme.js}"></script>
+    <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/catalog-home.css}">
+    <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/assessment.css}">
+    <script th:if="${notebookPage}" th:src="@{/js/catalog-theme.js}"></script>
     <script defer th:src="@{/js/app.js}"></script>
 </head>
-<body th:classappend="${catalogHome} ? 'notebook' : ''">
+<body th:classappend="${notebookPage} ? 'notebook' : ''">
 <a class="visually-hidden-focusable skip-link" href="#main">К содержанию</a>
 <header class="site-header">
     <nav class="container header-content" aria-label="Основная навигация">
-        <a class="brand" th:href="@{/catalog}"><span class="brand-mark" aria-hidden="true" th:text="${catalogHome} ? '···' : '⌁'">⌁</span> Интервью</a>
+        <a class="brand" th:href="@{/catalog}"><span class="brand-mark" aria-hidden="true" th:text="${notebookPage} ? '···' : '⌁'">⌁</span> Интервью</a>
         <div class="nav-links">
             <a th:href="@{/catalog}">Каталог</a>
-            <a th:if="${administrator and catalogHome != true}" th:href="@{/admin}">Администрирование</a>
+            <a th:if="${administrator and !notebookPage}" th:href="@{/admin}">Администрирование</a>
+            <a th:if="${viewer != null and notebookPage}" th:href="@{/assessment/attempts}">Мои попытки</a>
         </div>
         <div class="nav-account">
             <a th:if="${viewer == null}" th:href="@{/login}">Войти</a>
-            <a th:if="${viewer == null and catalogHome != true}" class="btn btn-lime btn-sm" th:href="@{/register}">Регистрация</a>
+            <a th:if="${viewer == null and !notebookPage}" class="btn btn-lime btn-sm" th:href="@{/register}">Регистрация</a>
             <span th:if="${viewer != null}" class="account-name" th:text="${viewer}"></span>
-            <form th:if="${viewer != null and catalogHome != true}" th:action="@{/logout}" method="post">
+            <form th:if="${viewer != null and !notebookPage}" th:action="@{/logout}" method="post">
                 <button class="btn btn-outline-light btn-sm" type="submit">Выйти</button>
             </form>
-            <button th:if="${catalogHome}" class="notebook-control theme-toggle" type="button" data-theme-toggle
+            <button th:if="${notebookPage}" class="notebook-control theme-toggle" type="button" data-theme-toggle
                     aria-label="Ночная тема" aria-pressed="false" title="Переключить тему" hidden>
                 <span aria-hidden="true">☀</span><span aria-hidden="true">☾</span>
             </button>
-            <div class="notebook-menu" th:if="${catalogHome}" data-notebook-menu>
+            <div class="notebook-menu" th:if="${notebookPage}" data-notebook-menu>
                 <button class="notebook-control menu-toggle" type="button" aria-expanded="false"
                         aria-controls="catalog-menu" hidden>
                     <span class="menu-icon" aria-hidden="true"></span>Меню
                 </button>
                 <div class="notebook-menu-panel" id="catalog-menu">
-                    <a href="#programs">Каталог программ</a>
-                    <a href="#catalog-search">Поиск по каталогу</a>
+                    <a th:href="${catalogHome == true} ? '#programs' : @{/catalog#programs}">Каталог программ</a>
+                    <a th:href="${catalogHome == true} ? '#catalog-search' : @{/catalog#catalog-search}">Поиск по каталогу</a>
+                    <a th:if="${viewer != null}" th:href="@{/assessment/attempts}">Мои попытки</a>
                     <a th:if="${viewer == null}" th:href="@{/login}">Войти в аккаунт</a>
                     <a th:if="${viewer == null}" th:href="@{/register}">Создать аккаунт</a>
                     <a th:if="${administrator}" th:href="@{/admin}">Администрирование</a>

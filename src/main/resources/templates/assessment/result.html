@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Результат попытки', ~{::main})}">
+<main id="main" class="container main-area study-page" th:with="context=${result.attempt.context}">
+    <a class="back-link" th:href="@{/assessment/attempts}">← Мои попытки</a>
+    <h1>Результат</h1>
+    <p th:text="${context.test.title}"></p>
+    <div class="study-metrics">
+        <div class="panel study-panel"><span>Общий результат</span><strong th:text="${result.attempt.score + '%'}"></strong></div>
+        <div class="panel study-panel" th:if="${context.test.diagnostic()}"><span>Начальный уровень</span><strong th:text="${result.initialLevel}"></strong></div>
+    </div>
+    <p th:unless="${context.test.diagnostic()}" th:text="${'Ориентир для тренировки: ' + context.threshold + '%'}"></p>
+    <h2>Результаты по темам</h2>
+    <div class="panel study-panel study-topics">
+        <article th:each="row : ${result.topics}">
+            <h3 th:text="${row.topic.name}"></h3>
+            <p th:text="${row.score == null ? 'Не проверена' : row.score + '% · ответов: ' + row.answered}"></p>
+            <span class="level-pill" th:if="${context.test.diagnostic() and row.score != null}"
+                  th:text="${row.mastered ? 'Освоена · +' + row.topic.levels : 'Требует изучения'}"></span>
+        </article>
+    </div>
+    <h2>Разбор ответов</h2>
+    <p>У вопросов с вариантами глубина считается техническим показателем.</p>
+    <details class="panel study-feedback" th:each="item : ${result.feedback}">
+        <summary th:text="${item.position + '. ' + item.text + ' · ' + item.score + '%'}"></summary>
+        <div class="study-feedback-body">
+            <p th:text="${'Правильность: ' + item.correctness + '% · глубина: ' + item.depth + '%'}"></p>
+            <p th:unless="${item.selected.isEmpty()}" th:text="${'Ваш выбор: ' + #strings.listJoin(item.selected, ', ')}"></p>
+            <p th:unless="${item.correct.isEmpty()}" th:text="${'Правильные варианты: ' + #strings.listJoin(item.correct, ', ')}"></p>
+            <p th:if="${item.answer != null}" th:text="${'Ваш ответ: ' + item.answer}"></p>
+            <p th:if="${item.reference != null}" th:text="${'Эталон: ' + item.reference}"></p>
+            <p th:if="${item.criteria != null}" th:text="${'Критерии: ' + item.criteria}"></p>
+        </div>
+    </details>
+    <p class="mt-4"><a class="btn notebook-primary" th:href="@{/assessment/tests/{id}(id=${context.test.id})}">Пройти ещё раз</a></p>
+</main>
+</html>

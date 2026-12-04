@@ -1,0 +1,30 @@
+package ru.interview.trainer.assessment;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public final class AttemptData {
+    private AttemptData() {}
+
+    public record Topic(long id, String name, int levels, int maximumDifficulty) {}
+    public record Test(long id, String title, String type, long directionId) {
+        public boolean diagnostic() { return "DIAGNOSTIC".equals(type); }
+    }
+    public record Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence) {}
+    public record Option(long id, String text, boolean correct) {}
+    public record QuestionSnapshot(long topicId, String text, String type, int difficulty,
+                                   String reference, String criteria, List<Option> options) {
+        public boolean open() { return "OPEN".equals(type); }
+    }
+    public record Item(long id, long questionId, Integer position, QuestionSnapshot snapshot,
+                       boolean answered, String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth) {}
+    public record Attempt(long id, String status, String version, Context context, BigDecimal score, OffsetDateTime started) {}
+    public record Choice(long id, String text) {}
+    public record Prompt(long id, int position, String text, String type, List<Choice> options) {}
+    public record TopicResult(Topic topic, long answered, BigDecimal score, boolean mastered) {}
+    public record Result(Attempt attempt, List<TopicResult> topics, long initialLevel, List<Feedback> feedback) {}
+    public record Feedback(int position, String text, List<String> selected, List<String> correct,
+                           String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth,
+                           String reference, String criteria) {}
+}

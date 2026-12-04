@@ -8,6 +8,9 @@
         <p class="lead text-secondary" th:if="${description != null}" th:text="${description}"></p>
     </div>
 
+    <p th:if="${assessmentDirection != null}">
+        <a class="btn notebook-primary" th:href="@{/assessment/directions/{id}(id=${assessmentDirection})}">Диагностика и тренировка</a>
+    </p>
     <div class="detail-grid">
         <section>
             <h2 th:text="${section}"></h2>

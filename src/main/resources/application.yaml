@@ -11,3 +11,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+
+assessment:
+  pass-threshold: ${ASSESSMENT_PASS_THRESHOLD:80}
+  diagnostic:
+    budget: ${ASSESSMENT_DIAGNOSTIC_BUDGET:12}
+    minimum-evidence: ${ASSESSMENT_DIAGNOSTIC_MINIMUM_EVIDENCE:2}

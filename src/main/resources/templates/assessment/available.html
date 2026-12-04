@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Тесты программы', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <a class="back-link" th:href="@{/catalog/directions/{id}(id=${direction.id})}">← К программе</a>
+    <h1 th:text="${direction.name}"></h1>
+    <h2>Диагностика и тренировка</h2>
+    <p class="panel empty-state" th:if="${tests.isEmpty()}">Для этой программы пока нет тестов.</p>
+    <div class="panel entry-links" th:unless="${tests.isEmpty()}">
+        <a th:each="test : ${tests}" th:href="@{/assessment/tests/{id}(id=${test.id})}">
+            <span th:text="${test.title}"></span><span aria-hidden="true">→</span>
+        </a>
+    </div>
+</main>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${state.attempt.context.test.title}, ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <a class="back-link" th:href="@{/assessment/attempts}">← Мои попытки</a>
+    <h1 th:text="${state.attempt.context.test.title}"></h1>
+    <p class="study-progress-label" th:text="${'Сохранено ответов: ' + state.answered + ' из ' + state.attempt.context.budget}"></p>
+    <progress class="study-progress" th:value="${state.answered}" th:max="${state.attempt.context.budget}"
+              aria-label="Сохранённые ответы"></progress>
+    <section class="panel study-panel" th:if="${state.question != null}" th:with="question=${state.question}">
+        <p class="study-progress-label" th:text="${'Вопрос ' + question.position + ' из ' + state.attempt.context.budget}"></p>
+        <h2 th:text="${question.text}"></h2>
+        <p class="study-error" role="alert" th:if="${assessmentError}" th:text="${assessmentError}"></p>
+        <form class="stack" th:action="@{/assessment/attempts/{id}/answer(id=${state.attempt.id})}" method="post">
+            <input type="hidden" name="question" th:value="${question.id}">
+            <div th:if="${question.type == 'OPEN'}">
+                <label for="open-answer">Ваш ответ</label>
+                <textarea class="form-control" id="open-answer" name="answer" rows="6" required maxlength="4000"></textarea>
+            </div>
+            <fieldset th:unless="${question.type == 'OPEN'}" class="study-choices">
+                <legend th:text="${question.type == 'SINGLE' ? 'Выберите один вариант' : 'Выберите все подходящие варианты'}"></legend>
+                <label class="study-choice" th:each="choice : ${question.options}">
+                    <input th:type="${question.type == 'SINGLE' ? 'radio' : 'checkbox'}" name="choices"
+                           th:value="${choice.id}" th:required="${question.type == 'SINGLE'}">
+                    <span th:text="${choice.text}"></span>
+                </label>
+            </fieldset>
+            <div><button class="btn notebook-primary">Сохранить ответ</button></div>
+        </form>
+    </section>
+    <section class="panel study-panel" th:if="${state.question == null}">
+        <h2>Все ответы сохранены</h2>
+        <p th:if="${state.awaitingEvaluation}">Открытые ответы ожидают оценки. Итог появится после подключения оценщика.</p>
+        <form th:unless="${state.awaitingEvaluation}" th:action="@{/assessment/attempts/{id}/finish(id=${state.attempt.id})}" method="post">
+            <button class="btn notebook-primary">Завершить и посмотреть результат</button>
+        </form>
+    </section>
+</main>
+</html>

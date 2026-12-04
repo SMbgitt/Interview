@@ -1,0 +1,94 @@
+package ru.interview.trainer.assessment;
+
+import java.security.Principal;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.http.HttpStatus;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import ru.interview.trainer.auth.AccountService;
+import ru.interview.trainer.catalog.CatalogService;
+
+@Controller
+public class AttemptController {
+    private final AttemptService attempts;
+    private final AccountService accounts;
+    private final CatalogService catalog;
+
+    public AttemptController(AttemptService attempts, AccountService accounts, CatalogService catalog) {
+        this.attempts = attempts;
+        this.accounts = accounts;
+        this.catalog = catalog;
+    }
+
+    @GetMapping("/assessment/directions/{id}")
+    String available(@PathVariable long id, Model model) {
+        model.addAttribute("direction", catalog.direction(id));
+        model.addAttribute("tests", attempts.tests(id));
+        return "assessment/available";
+    }
+
+    @GetMapping("/assessment/tests/{id}")
+    String startPage(@PathVariable long id, Model model) {
+        model.addAttribute("test", attempts.test(id));
+        model.addAttribute("key", UUID.randomUUID());
+        return "assessment/start";
+    }
+
+    @PostMapping("/assessment/tests/{id}")
+    String start(@PathVariable long id, @RequestParam UUID key, Principal principal, RedirectAttributes redirect) {
+        try {
+            return "redirect:/assessment/attempts/" + attempts.start(accounts.accountId(principal.getName()), id, key);
+        } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode() != HttpStatus.CONFLICT) throw failure;
+            redirect.addFlashAttribute("assessmentError", failure.getReason());
+            return "redirect:/assessment/tests/" + id;
+        }
+    }
+
+    @GetMapping("/assessment/attempts")
+    String history(Principal principal, Model model) {
+        model.addAttribute("attempts", attempts.history(accounts.accountId(principal.getName())));
+        return "assessment/history";
+    }
+
+    @GetMapping("/assessment/attempts/{id}")
+    String attempt(@PathVariable long id, Principal principal, Model model) {
+        var view = attempts.view(accounts.accountId(principal.getName()), id);
+        if ("COMPLETED".equals(view.attempt().status())) return "redirect:/assessment/attempts/" + id + "/result";
+        model.addAttribute("state", view);
+        return "assessment/attempt";
+    }
+
+    @PostMapping("/assessment/attempts/{id}/answer")
+    String answer(@PathVariable long id, @RequestParam long question,
+                  @RequestParam(required = false) List<Long> choices, @RequestParam(required = false) String answer,
+                  Principal principal, RedirectAttributes redirect) {
+        try {
+            attempts.answer(accounts.accountId(principal.getName()), id, question, choices == null ? List.of() : choices, answer);
+        } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
+            redirect.addFlashAttribute("assessmentError", failure.getReason());
+        }
+        return "redirect:/assessment/attempts/" + id;
+    }
+
+    @PostMapping("/assessment/attempts/{id}/finish")
+    String finish(@PathVariable long id, Principal principal) {
+        boolean done = attempts.finish(accounts.accountId(principal.getName()), id);
+        return "redirect:/assessment/attempts/" + id + (done ? "/result" : "");
+    }
+
+    @GetMapping("/assessment/attempts/{id}/result")
+    String result(@PathVariable long id, Principal principal, Model model) {
+        model.addAttribute("result", attempts.result(accounts.accountId(principal.getName()), id));
+        return "assessment/result";
+    }
+}

@@ -1,6 +1,10 @@
 package ru.interview.trainer;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -20,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
+import ru.interview.trainer.assessment.AttemptService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -57,6 +62,9 @@ class StageTwoIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwords;
+
+    @Autowired
+    private AttemptService attempts;
 
     @Autowired
     @Qualifier("demoCatalog")
@@ -316,6 +324,147 @@ class StageTwoIntegrationTest {
         mvc.perform(post("/register").with(csrf()).param("username", login)
                         .param("email", login + "@example.test").param("password", PASSWORD))
                 .andExpect(redirectedUrl("/login?registered"));
+    }
+
+    @Test
+    void persistsAttemptsAcrossSessionsAndMakesCompletionIdempotent() throws Exception {
+        String candidate = "attempt_" + unique();
+        String other = "other_" + unique();
+        register(candidate);
+        register(other);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long topic = id("""
+                SELECT p.id FROM topics p JOIN chapters c ON c.id=p.chapter_id
+                WHERE c.direction_id=? ORDER BY p.id LIMIT 1
+                """, demoDirection());
+        long test = id("""
+                INSERT INTO tests(target_type,target_id,title,test_type)
+                VALUES ('TOPIC',?,'Проверка истории','PRACTICE') RETURNING id
+                """, topic);
+        long question = id("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id,reference_answer)
+                VALUES ('Исходный вопрос',?,?,1,(SELECT id FROM question_types WHERE question_type='SINGLE'),'Скрытый эталон')
+                RETURNING id
+                """, test, topic);
+        long correct = id("INSERT INTO question_answers(question_id,text,is_correct) VALUES (?,'Исходный вариант',true) RETURNING id", question);
+        long wrong = id("INSERT INTO question_answers(question_id,text,is_correct) VALUES (?,'Другой вариант',false) RETURNING id", question);
+        UUID key = UUID.randomUUID();
+        var start = mvc.perform(post("/assessment/tests/{id}", test).with(user(candidate)).with(csrf())
+                        .param("key", key.toString())).andExpect(status().is3xxRedirection()).andReturn();
+        long attempt = attempts.start(owner, test, key);
+        String url = "/assessment/attempts/" + attempt;
+        assertThat(start.getResponse().getRedirectedUrl()).isEqualTo(url);
+        mvc.perform(get(url).with(user(other))).andExpect(status().isNotFound());
+        mvc.perform(get(url + "/result").with(user(other))).andExpect(status().isNotFound());
+        mvc.perform(get(url + "/result").with(user(candidate))).andExpect(status().isConflict());
+        var realLogin = mvc.perform(formLogin().user(candidate).password(PASSWORD)).andExpect(authenticated()).andReturn();
+        var originalSession = (MockHttpSession) realLogin.getRequest().getSession(false);
+        mvc.perform(get(url).session(originalSession)).andExpect(content().string(containsString("Вопрос 1 из 1")))
+                .andExpect(content().string(not(containsString("Скрытый эталон"))));
+        mvc.perform(post("/logout").session(originalSession).with(csrf())).andExpect(status().is3xxRedirection());
+        mvc.perform(get(url)).andExpect(status().is3xxRedirection());
+        var resumedLogin = mvc.perform(formLogin().user(candidate).password(PASSWORD)).andReturn();
+        var resumedSession = (MockHttpSession) resumedLogin.getRequest().getSession(false);
+        mvc.perform(get("/assessment/attempts").session(resumedSession)).andExpect(content().string(containsString("Продолжить")));
+        long item = attempts.view(owner, attempt).question().id();
+        mvc.perform(post(url + "/answer").session(resumedSession).param("question", "" + item)
+                .param("choices", "" + correct)).andExpect(status().isForbidden());
+        mvc.perform(post(url + "/answer").session(resumedSession).with(csrf()).param("question", "" + item))
+                .andExpect(flash().attribute("assessmentError", "Выберите допустимые варианты ответа"));
+        mvc.perform(post(url + "/answer").session(resumedSession).with(csrf()).param("question", "" + item)
+                .param("choices", "" + correct)).andExpect(redirectedUrl(url));
+        attempts.answer(owner, attempt, item, List.of(wrong), null);
+        assertThat(jdbc.queryForList("SELECT question_answer_id FROM selected_answers WHERE session_answer_id=?",
+                Long.class, item)).containsExactly(correct);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var startTogether = new CountDownLatch(1);
+            var first = pool.submit(() -> { startTogether.await(); return attempts.finish(owner, attempt); });
+            var second = pool.submit(() -> { startTogether.await(); return attempts.finish(owner, attempt); });
+            startTogether.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(second.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        jdbc.update("UPDATE questions SET text='Новая формулировка',difficulty=3 WHERE id=?", question);
+        jdbc.update("UPDATE question_answers SET text='Новый вариант',is_correct=false WHERE id=?", correct);
+        jdbc.update("UPDATE question_answers SET is_correct=true WHERE id=?", wrong);
+        mvc.perform(get(url + "/result").session(resumedSession)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Исходный вопрос")))
+                .andExpect(content().string(containsString("Исходный вариант")))
+                .andExpect(content().string(not(containsString("Новая формулировка"))));
+        assertThat(attempts.result(owner, attempt).attempt().score()).isEqualByComparingTo("100.00");
+        long repeat = attempts.start(owner, test, UUID.randomUUID());
+        assertThat(repeat).isNotEqualTo(attempt);
+        assertThat(attempts.view(owner, repeat).question().text()).isEqualTo("Новая формулировка");
+        assertThat(attempts.history(owner)).hasSize(2);
+    }
+
+    @Test
+    void keepsOpenAnswersPendingWithoutInventingAnEvaluation() throws Exception {
+        String candidate = "open_" + unique();
+        register(candidate);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = demoDirection();
+        long topic = id("""
+                SELECT p.id FROM topics p JOIN chapters c ON c.id=p.chapter_id
+                WHERE c.direction_id=? ORDER BY p.id LIMIT 1
+                """, direction);
+        long test = id("""
+                INSERT INTO tests(target_type,target_id,title,test_type)
+                VALUES ('DIRECTION',?,'Открытая тренировка','PRACTICE') RETURNING id
+                """, direction);
+        jdbc.update("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id,reference_answer,evaluation_criteria)
+                VALUES ('Расскажите о транзакции',?,?,2,(SELECT id FROM question_types WHERE question_type='OPEN'),'Эталон','Критерии')
+                """, test, topic);
+        long attempt = attempts.start(owner, test, UUID.randomUUID());
+        long item = attempts.view(owner, attempt).question().id();
+        attempts.answer(owner, attempt, item, List.of(), "Транзакция сохраняет согласованность.");
+        assertThat(attempts.finish(owner, attempt)).isFalse();
+        assertThat(attempts.view(owner, attempt).awaitingEvaluation()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT score FROM session_answers WHERE id=?", java.math.BigDecimal.class, item)).isNull();
+        assertThat(jdbc.queryForObject("SELECT user_text FROM session_answers WHERE id=?", String.class, item))
+                .isEqualTo("Транзакция сохраняет согласованность.");
+    }
+
+    @Test
+    void completesDiagnosticAndAwardsOnlyTheTwoConfirmedTopics() throws Exception {
+        String candidate = "diagnostic_" + unique();
+        register(candidate);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = demoDirection();
+        long test = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='DIAGNOSTIC'", direction);
+        var topics = jdbc.queryForList("""
+                SELECT p.id FROM topics p JOIN chapters c ON c.id=p.chapter_id
+                WHERE c.direction_id=? ORDER BY c.sort_order,p.sort_order
+                """, Long.class, direction);
+        mvc.perform(get("/assessment/directions/{id}", direction).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Входная диагностика")));
+        mvc.perform(get("/assessment/tests/{id}", test).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Начать новую попытку")));
+        long attempt = attempts.start(owner, test, UUID.randomUUID());
+        var url = "/assessment/attempts/" + attempt;
+        mvc.perform(post(url + "/finish").with(user(candidate)).with(csrf())).andExpect(status().isConflict());
+        for (int position = 1; position <= 12; position++) {
+            long item = attempts.view(owner, attempt).question().id();
+            long topic = id("SELECT (question_snapshot->>'topicId')::bigint FROM session_answers WHERE id=?", item);
+            boolean mastered = topic == topics.getFirst() || topic == topics.get(2);
+            List<Long> selected = jdbc.queryForList("""
+                    SELECT (option->>'id')::bigint FROM session_answers,
+                        jsonb_array_elements(question_snapshot->'options') option
+                    WHERE session_answers.id=? AND (option->>'correct')::boolean=?
+                    LIMIT ?
+                    """, Long.class, item, mastered, mastered ? 10 : 1);
+            attempts.answer(owner, attempt, item, selected, null);
+        }
+        assertThat(attempts.view(owner, attempt).question()).isNull();
+        assertThat(attempts.finish(owner, attempt)).isTrue();
+        var result = attempts.result(owner, attempt);
+        assertThat(result.initialLevel()).isEqualTo(20);
+        assertThat(result.topics().stream().filter(row -> row.mastered()).map(row -> row.topic().id()))
+                .containsExactly(topics.getFirst(), topics.get(2));
+        mvc.perform(get(url + "/result").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Начальный уровень")))
+                .andExpect(content().string(containsString("Требует изучения")));
     }
 
     private void create(String section, Object... fields) throws Exception {

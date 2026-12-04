@@ -58,6 +58,7 @@ public class CatalogController {
     @GetMapping("/catalog/directions/{id}")
     public String direction(@PathVariable long id, Model model) {
         var direction = catalog.direction(id);
+        model.addAttribute("assessmentDirection", id);
         model.addAttribute("heading", direction.getName());
         model.addAttribute("description", direction.getDescription());
         model.addAttribute("qualification", catalog.qualification(direction.getLevelId()).getName());
