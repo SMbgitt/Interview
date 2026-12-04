@@ -150,16 +150,24 @@ public class AttemptService {
         if (items.stream().anyMatch(item -> item.score() == null)) return false;
         int correct = (int) items.stream().filter(item -> item.correctness().compareTo(BigDecimal.valueOf(100)) == 0).count();
         var weighted = items.stream().map(item -> new ScoringStrategy.Weighted(item.score(), item.snapshot().difficulty())).toList();
-        repository.complete(id, correct, scoring(attempt).total(weighted));
+        var scoring = scoring(attempt);
+        DiagnosticResult diagnostic = null;
+        if (attempt.context().test().diagnostic()) {
+            var topics = progress.topics(attempt.context(), items, scoring);
+            long initial = topics.stream().filter(TopicResult::mastered).mapToLong(row -> row.topic().levels()).sum();
+            diagnostic = new DiagnosticResult(topics, initial);
+        }
+        repository.complete(id, correct, scoring.total(weighted), diagnostic);
         return true;
     }
 
     public Result result(long owner, long id) {
         var attempt = find(owner, id, false);
         if (!"COMPLETED".equals(attempt.status())) throw conflict("Попытка ещё не завершена");
-        var items = repository.items(id);
-        var topics = progress.topics(attempt.context(), items, scoring(attempt));
-        long initial = topics.stream().filter(TopicResult::mastered).mapToLong(row -> row.topic().levels()).sum();
+        var items = repository.items(id).stream()
+                .filter(item -> item.position() != null && item.answered()).toList();
+        var diagnostic = attempt.diagnosticResult();
+        var topics = diagnostic == null ? progress.topics(attempt.context(), items, scoring(attempt)) : diagnostic.topics();
         List<Feedback> feedback = new ArrayList<>();
         for (var item : items) {
             var q = item.snapshot();
@@ -169,7 +177,7 @@ public class AttemptService {
                     q.options().stream().filter(Option::correct).map(Option::text).toList(),
                     item.answer(), item.score(), item.correctness(), item.depth(), q.reference(), q.criteria()));
         }
-        return new Result(attempt, topics, initial, feedback);
+        return new Result(attempt, topics, diagnostic == null ? 0 : diagnostic.initialLevel(), feedback);
     }
 
     private Attempt find(long owner, long id, boolean lock) {

@@ -465,6 +465,35 @@ class StageTwoIntegrationTest {
         mvc.perform(get(url + "/result").with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Начальный уровень")))
                 .andExpect(content().string(containsString("Требует изучения")));
+
+        // Simulate later cleanup/import issues and a change to the context used by the live strategy.
+        jdbc.update("""
+                UPDATE user_tests SET attempt_context=jsonb_set(attempt_context,'{minimumEvidence}','3')
+                WHERE id=?
+                """, attempt);
+        jdbc.update("""
+                UPDATE session_answers SET score=0,score_percentage=0,depth_percentage=0 WHERE user_test_id=?
+                """, attempt);
+        jdbc.update("""
+                INSERT INTO session_answers(question_id,user_test_id,question_snapshot,position)
+                SELECT question_id,user_test_id,
+                    question_snapshot || '{"text":"Не выдавался","options":[{"id":999,"text":"Скрытый ключ","correct":true}]}'::jsonb,
+                    NULL FROM session_answers WHERE user_test_id=? AND position=1
+                """, attempt);
+        jdbc.update("""
+                INSERT INTO session_answers(question_id,user_test_id,question_snapshot,position)
+                SELECT question_id,user_test_id,
+                    question_snapshot || '{"text":"Остался без ответа","options":[{"id":999,"text":"Скрытый ключ","correct":true}]}'::jsonb,
+                    100 FROM session_answers WHERE user_test_id=? AND position=1
+                """, attempt);
+        var reread = attempts.result(owner, attempt);
+        assertThat(reread.initialLevel()).isEqualTo(20);
+        assertThat(reread.topics()).isEqualTo(result.topics());
+        assertThat(reread.feedback()).hasSize(12);
+        mvc.perform(get(url + "/result").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Скрытый ключ"))))
+                .andExpect(content().string(not(containsString("Не выдавался"))))
+                .andExpect(content().string(not(containsString("Остался без ответа"))));
     }
 
     private void create(String section, Object... fields) throws Exception {

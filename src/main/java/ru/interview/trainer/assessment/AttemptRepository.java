@@ -107,9 +107,11 @@ public class AttemptRepository {
     }
 
     private Attempt attempt(ResultSet row, int index) throws SQLException {
+        String diagnostic = row.getString("diagnostic_result");
         return new Attempt(row.getLong("id"), row.getString("status"), row.getString("scoring_version"),
                 decode(row.getString("attempt_context"), Context.class), row.getBigDecimal("final_score"),
-                row.getObject("started_at", OffsetDateTime.class));
+                row.getObject("started_at", OffsetDateTime.class),
+                diagnostic == null ? null : decode(diagnostic, DiagnosticResult.class));
     }
 
     void reserve(long attemptId, BankQuestion question) {
@@ -150,11 +152,12 @@ public class AttemptRepository {
         return jdbc.queryForList("SELECT question_answer_id FROM selected_answers WHERE session_answer_id=?", Long.class, item);
     }
 
-    void complete(long attempt, int correct, BigDecimal score) {
+    void complete(long attempt, int correct, BigDecimal score, DiagnosticResult diagnostic) {
         jdbc.update("""
-                UPDATE user_tests SET correct_count=?, final_score=?, status='COMPLETED', completed_at=now()
+                UPDATE user_tests SET correct_count=?, final_score=?, diagnostic_result=?::jsonb,
+                                      status='COMPLETED', completed_at=now()
                 WHERE id=? AND status='IN_PROGRESS'
-                """, correct, score, attempt);
+                """, correct, score, diagnostic == null ? null : encode(diagnostic), attempt);
         jdbc.update("""
                 DELETE FROM attempt_question_options WHERE session_answer_id IN
                     (SELECT id FROM session_answers WHERE user_test_id=? AND position IS NULL)

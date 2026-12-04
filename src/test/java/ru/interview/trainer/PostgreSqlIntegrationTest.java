@@ -3,6 +3,7 @@ package ru.interview.trainer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.UUID;
 import javax.sql.DataSource;
 
 import org.flywaydb.core.Flyway;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,7 +78,7 @@ class PostgreSqlIntegrationTest {
         assertThat(jdbc.queryForList("""
                 SELECT version FROM flyway_schema_history
                 WHERE success AND version IS NOT NULL ORDER BY installed_rank
-                """, String.class)).containsExactly("1", "2", "3", "4", "5");
+                """, String.class)).containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema = current_schema()
@@ -85,6 +87,56 @@ class PostgreSqlIntegrationTest {
                 """, Integer.class)).isEqualTo(18);
         assertThat(jdbc.queryForList("SELECT question_type FROM question_types", String.class))
                 .containsExactlyInAnyOrder("SINGLE", "MULTIPLE", "OPEN");
+    }
+
+    @Test
+    void upgradesCompletedV5DiagnosticWithoutChangingItsHistoricalMastery() throws SQLException {
+        String schema = "diagnostic_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        var upgrade = Flyway.configure().dataSource(dataSource).schemas(schema).cleanDisabled(false).load();
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).target("5").load().migrate();
+            try (Connection connection = DriverManager.getConnection(
+                    database.getUrl(), database.getUsername(), database.getPassword())) {
+                connection.setSchema(schema);
+                var legacy = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                legacy.execute("""
+                        INSERT INTO users(username,email,password_hash) VALUES ('legacy','legacy@example.test','fixture');
+                        INSERT INTO levels(name,rank) VALUES ('Junior',1);
+                        INSERT INTO directions(name,level_id) VALUES ('Java',1);
+                        INSERT INTO chapters(name,direction_id,sort_order) VALUES ('Основы',1,1);
+                        INSERT INTO topics(name,chapter_id,level_amount,sort_order) VALUES ('Java',1,10,1);
+                        INSERT INTO tests(target_type,target_id,title,test_type) VALUES ('DIRECTION',1,'Тест','DIAGNOSTIC');
+                        INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id)
+                            VALUES ('Вопрос',1,1,1,(SELECT id FROM question_types WHERE question_type='SINGLE'));
+                        INSERT INTO user_tests(user_id,test_id,status,completed_at,scoring_version,final_score,attempt_context)
+                            VALUES (1,1,'COMPLETED',now(),'weighted-v1',66.67,'{
+                                "test":{"id":1,"title":"Тест","type":"DIAGNOSTIC","directionId":1},
+                                "topics":[{"id":1,"name":"Java","levels":10,"maximumDifficulty":3},
+                                          {"id":2,"name":"SQL","levels":15,"maximumDifficulty":0}],
+                                "budget":3,"threshold":80,"minimumEvidence":2
+                            }');
+                        INSERT INTO session_answers(question_id,user_test_id,position,answered_at,score,score_percentage,question_snapshot)
+                            VALUES (1,1,1,now(),100,100,'{"topicId":1,"difficulty":1}'),
+                                   (1,1,2,now(),0,0,'{"topicId":1,"difficulty":2}'),
+                                   (1,1,3,now(),100,100,'{"topicId":1,"difficulty":3}');
+                        """);
+                upgrade.migrate();
+                var result = legacy.queryForMap("""
+                        SELECT final_score, diagnostic_result->>'initialLevel' AS initial,
+                               diagnostic_result#>>'{topics,0,score}' AS topic_score,
+                               diagnostic_result#>>'{topics,0,mastered}' AS mastered,
+                               diagnostic_result#>>'{topics,1,answered}' AS untested_count,
+                               diagnostic_result#>>'{topics,1,mastered}' AS untested_mastered
+                        FROM user_tests WHERE id=1
+                        """);
+                assertThat(result).containsEntry("initial", "10").containsEntry("mastered", "true")
+                        .containsEntry("topic_score", "66.67").containsEntry("untested_count", "0")
+                        .containsEntry("untested_mastered", "false");
+                assertThat((java.math.BigDecimal) result.get("final_score")).isEqualByComparingTo("66.67");
+            }
+        } finally {
+            upgrade.clean();
+        }
     }
 
     @ParameterizedTest

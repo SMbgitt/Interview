@@ -18,6 +18,7 @@ public class DiagnosticProgress implements ProgressCalculationStrategy {
             var score = assessed.isEmpty() ? null : scoring.total(assessed.stream()
                     .map(item -> new ScoringStrategy.Weighted(item.score(), item.snapshot().difficulty())).toList());
             return new TopicResult(topic, assessed.size(), score, context.test().diagnostic()
+                    && score != null && score.compareTo(BigDecimal.valueOf(context.threshold())) >= 0
                     && evidence.size() >= context.minimumEvidence() && evidence.contains(topic.maximumDifficulty()));
         }).toList();
     }

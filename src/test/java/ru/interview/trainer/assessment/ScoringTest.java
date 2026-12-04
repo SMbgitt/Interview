@@ -53,5 +53,15 @@ class ScoringTest {
                 true, null, n(score), n(score), n(score));
     }
 
+    @Test
+    void requiresTheFrozenThresholdEvenWithEnoughCorrectDifficulties() {
+        var context = new Context(new AttemptData.Test(1, "Диагностика", "DIAGNOSTIC", 1),
+                List.of(new Topic(1, "Первая", 10, 3)), 12, 80, 2);
+        var answers = List.of(answer(1, 1, 100), answer(1, 2, 0), answer(1, 3, 100));
+        var result = new DiagnosticProgress().topics(context, answers, scoring).getFirst();
+        assertThat(result.score()).isEqualByComparingTo("66.67");
+        assertThat(result.mastered()).isFalse();
+    }
+
     private static BigDecimal n(int number) { return BigDecimal.valueOf(number); }
 }
