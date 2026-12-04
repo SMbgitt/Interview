@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Мои попытки', ~{::main})}">
 <main id="main" class="container main-area study-page">
+    <a th:if="${planId != null}" class="back-link" th:href="@{/plans/{id}(id=${planId})}">← К плану</a>
     <h1>Мои попытки</h1>
     <p class="panel empty-state" th:if="${attempts.isEmpty()}">Попыток пока нет. Выберите программу в <a th:href="@{/catalog}">каталоге</a>.</p>
     <div class="panel entry-links" th:unless="${attempts.isEmpty()}">

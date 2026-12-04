@@ -26,6 +26,9 @@ class QuestionBankRules {
     }
 
     void validate(AdminSection section, long id) {
+        if (section == AdminSection.CHAPTERS || section == AdminSection.TOPICS) {
+            rejectDirectionChangeForActivePlans(section, id);
+        }
         String scope = switch (section) {
             case TESTS -> "t.id = ?";
             case CHAPTERS -> "chapter.id = ?";
@@ -59,6 +62,20 @@ class QuestionBankRules {
                     WHERE a.question_id = q.id AND a.is_correct AND NOT a.archived
                 ) > 1
                 """, "У вопроса с одним выбором может быть только один активный правильный вариант");
+    }
+
+    private void rejectDirectionChangeForActivePlans(AdminSection section, long id) {
+        String scope = section == AdminSection.CHAPTERS ? "c.id=?" : "t.id=?";
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1 FROM user_topic_progress p JOIN user_plans plan ON plan.id=p.user_plan_id
+                    JOIN topics t ON t.id=p.topic_id JOIN chapters c ON c.id=t.chapter_id
+                    WHERE plan.curriculum IS NOT NULL AND plan.status IN ('DIAGNOSTIC','ACTIVE')
+                      AND plan.direction_id<>c.direction_id AND
+                """ + scope + ")";
+        if (Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, id))) {
+            throw new AdminValidationException("Тема используется в незавершённом плане этого направления");
+        }
     }
 
     private void rejectIfAny(String scope, long id, String rule, String message) {

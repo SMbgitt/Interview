@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import ru.interview.trainer.assessment.AttemptService;
+import ru.interview.trainer.learning.PlanService;
+import ru.interview.trainer.learning.PlanData.Status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -65,6 +67,9 @@ class StageTwoIntegrationTest {
 
     @Autowired
     private AttemptService attempts;
+
+    @Autowired
+    private PlanService plans;
 
     @Autowired
     @Qualifier("demoCatalog")
@@ -514,6 +519,183 @@ class StageTwoIntegrationTest {
 
     private long demoDirection() {
         return id("SELECT id FROM directions WHERE name = 'Java Backend Junior'");
+    }
+
+    @Test
+    void planProgressUsesTheFrozenFiveTopicSequenceAndFinishesOnlyOnSuccessfulFinal() throws Exception {
+        String candidate = "plan_" + unique();
+        String other = "plan_other_" + unique();
+        register(candidate);
+        register(other);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = planDirection();
+        long chapter = id("INSERT INTO chapters(name,direction_id,sort_order) VALUES ('Раздел',?,1) RETURNING id", direction);
+        var topics = new java.util.ArrayList<Long>();
+        var thematic = new java.util.ArrayList<Long>();
+        long diagnostic = planTest(direction, "DIRECTION", "DIAGNOSTIC");
+        long practice = planTest(direction, "DIRECTION", "PRACTICE");
+        long mock = planTest(direction, "DIRECTION", "MOCK");
+        long finalTest = planTest(direction, "DIRECTION", "FINAL");
+        for (int position = 1; position <= 5; position++) {
+            long topic = id("""
+                    INSERT INTO topics(name,chapter_id,level_amount,sort_order) VALUES (?,?,10,?) RETURNING id
+                    """, "Тема " + position, chapter, position);
+            topics.add(topic);
+            long test = planTest(topic, "TOPIC", "TOPIC_INTERVIEW");
+            thematic.add(test);
+            for (int difficulty = 1; difficulty <= 3; difficulty++) closedQuestion(diagnostic, topic, difficulty);
+            for (int difficulty = 1; difficulty <= 2; difficulty++) closedQuestion(test, topic, difficulty);
+            closedQuestion(mock, topic, 1);
+            closedQuestion(finalTest, topic, 1);
+            long material = id("""
+                    INSERT INTO materials(topic_id,title,content_file) VALUES (?,'Памятка','demo/java-core.txt') RETURNING id
+                    """, topic);
+            mvc.perform(get("/catalog/materials/{id}", material)).andExpect(status().isOk());
+        }
+        closedQuestion(practice, topics.get(1), 1);
+
+        long plan;
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var together = new CountDownLatch(1);
+            var first = workers.submit(() -> { together.await(); return plans.start(owner, direction); });
+            var second = workers.submit(() -> { together.await(); return plans.start(owner, direction); });
+            together.countDown();
+            plan = first.get(10, TimeUnit.SECONDS);
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(plan);
+        }
+        assertThat(id("SELECT count(*) FROM user_plans WHERE user_id=? AND direction_id=?", owner, direction)).isEqualTo(1);
+        assertThat(plans.start(owner, direction)).isEqualTo(plan);
+        long anotherDirection = planDirection();
+        long anotherChapter = id("INSERT INTO chapters(name,direction_id,sort_order) VALUES ('Другой раздел',?,1) RETURNING id", anotherDirection);
+        jdbc.update("INSERT INTO topics(name,chapter_id,sort_order,level_amount) VALUES ('Другая тема',?,1,5)", anotherChapter);
+        assertThat(plans.start(owner, anotherDirection)).isNotEqualTo(plan);
+        assertThat(plans.list(owner)).hasSize(2);
+        adminPost("/admin/chapters/" + chapter, "name", "Раздел", "directionId", anotherDirection, "sortOrder", "2")
+                .andExpect(content().string(containsString("Тема используется в незавершённом плане")));
+        mvc.perform(get("/plans/{id}", plan).with(user(other))).andExpect(status().isNotFound());
+        mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Входная диагностика")));
+        mvc.perform(post("/assessment/tests/{id}", mock).with(user(candidate)).with(csrf())
+                        .param("plan", "" + plan).param("key", UUID.randomUUID().toString())).andExpect(status().isForbidden());
+
+        // Change the live weight and order before diagnosis. The existing plan must keep its original five topics.
+        jdbc.update("UPDATE topics SET level_amount=25,sort_order=9 WHERE id=?", topics.getFirst());
+        jdbc.update("INSERT INTO topics(name,chapter_id,sort_order,level_amount) VALUES ('Новая тема',?,8,20)", chapter);
+        long diagnosticAttempt = attempts.start(owner, diagnostic, UUID.randomUUID(), plan);
+        assertThat(attempts.start(owner, diagnostic, UUID.randomUUID(), plan)).isEqualTo(diagnosticAttempt);
+        fillPlanAttempt(owner, diagnosticAttempt, topic -> topic == topics.getFirst() || topic == topics.get(2));
+        assertThat(attempts.finish(owner, diagnosticAttempt)).isTrue();
+        assertThat(attempts.finish(owner, diagnosticAttempt)).isTrue();
+        var active = plans.find(owner, plan);
+        assertThat(active.plan().initialLevel()).isEqualTo(20);
+        assertThat(active.progress().current()).isEqualTo(20);
+        assertThat(active.plan().targetLevel()).isEqualTo(50);
+        assertThat(active.progress().topics().stream().map(row -> row.topic().id())).containsExactlyElementsOf(topics);
+        assertThat(active.progress().topics().get(2).status()).isEqualTo(Status.DIAGNOSTIC_PASSED);
+        assertThat(active.progress().topics().get(1).accessible()).isTrue();
+        assertThat(active.progress().topics().get(3).accessible()).isFalse();
+        mvc.perform(post("/assessment/tests/{id}", thematic.get(3)).with(user(candidate)).with(csrf())
+                        .param("plan", "" + plan).param("key", UUID.randomUUID().toString())).andExpect(status().isForbidden());
+        mvc.perform(post("/assessment/tests/{id}", thematic.get(1)).with(user(candidate)).with(csrf())
+                        .param("key", UUID.randomUUID().toString())).andExpect(status().isForbidden());
+        mvc.perform(get("/assessment/tests/{id}", finalTest).with(user(candidate)).param("plan", "" + plan))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/assessment/tests/{id}", diagnostic).with(user(candidate)).with(csrf())
+                        .param("plan", "" + plan).param("key", UUID.randomUUID().toString())).andExpect(status().isForbidden());
+
+        finishPlanTest(owner, plan, practice, true);
+        long mockAttempt = finishPlanTest(owner, plan, mock, true);
+        mvc.perform(get("/assessment/attempts/{id}/result", mockAttempt).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Сильная сторона")));
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(20);
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
+        var openTest = planTest(topics.get(1), "TOPIC", "TOPIC_INTERVIEW");
+        for (int i = 0; i < 2; i++) jdbc.update("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id,reference_answer,evaluation_criteria)
+                VALUES ('Открытый вопрос',?,?,1,(SELECT id FROM question_types WHERE question_type='OPEN'),'Эталон','Критерии')
+                """, openTest, topics.get(1));
+        long pending = attempts.start(owner, openTest, UUID.randomUUID(), plan);
+        for (int i = 0; i < 2; i++) {
+            long item = attempts.view(owner, pending).question().id();
+            attempts.answer(owner, pending, item, List.of(), "Текст кандидата");
+        }
+        assertThat(attempts.finish(owner, pending)).isFalse();
+        assertThat(plans.find(owner, plan).progress().topics().get(1).status()).isEqualTo(Status.IN_PROGRESS);
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(20);
+
+        finishPlanTest(owner, plan, thematic.get(1), true);
+        assertThat(plans.find(owner, plan).progress().topics().get(3).accessible()).isTrue();
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(30);
+        finishPlanTest(owner, plan, thematic.get(1), false);
+        finishPlanTest(owner, plan, thematic.getFirst(), true);
+        var repeated = plans.find(owner, plan);
+        assertThat(repeated.plan().initialLevel()).isEqualTo(20);
+        assertThat(repeated.progress().current()).isEqualTo(30);
+        assertThat(repeated.progress().topics().get(1).best()).isEqualByComparingTo("100.00");
+        assertThat(repeated.progress().topics().get(1).latest()).isEqualByComparingTo("0.00");
+
+        finishPlanTest(owner, plan, thematic.get(3), true);
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
+        finishPlanTest(owner, plan, thematic.get(4), true);
+        assertThat(plans.find(owner, plan).progress().allMastered()).isTrue();
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
+        finishPlanTest(owner, plan, finalTest, false);
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(50);
+        long succeeded = finishPlanTest(owner, plan, finalTest, true);
+        assertThat(attempts.finish(owner, succeeded)).isTrue();
+        var complete = plans.find(owner, plan);
+        assertThat(complete.plan().status()).isEqualTo("COMPLETED");
+        assertThat(complete.plan().finalAttemptId()).isEqualTo(succeeded);
+        assertThat(complete.plan().completedAt()).isNotNull();
+        assertThat(complete.plan().initialLevel()).isEqualTo(20);
+        assertThat(complete.progress().current()).isEqualTo(50);
+        assertThat(attempts.result(owner, succeeded).topics()).hasSize(5);
+        jdbc.update("UPDATE topics SET level_amount=75 WHERE id=?", topics.getLast());
+        assertThat(plans.find(owner, plan)).isEqualTo(complete);
+        mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Подготовка завершена")));
+        mvc.perform(get("/plans").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Завершённые")));
+    }
+
+    private long planDirection() {
+        return id("INSERT INTO directions (name,level_id) VALUES (?,(SELECT min(id) FROM levels)) RETURNING id",
+                "План " + unique());
+    }
+
+    private long planTest(long target, String targetType, String mode) {
+        return id("INSERT INTO tests(target_type,target_id,title,test_type) VALUES (?,?,?,?) RETURNING id",
+                targetType, target, mode, mode);
+    }
+
+    private void closedQuestion(long test, long topic, int difficulty) {
+        long question = id("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id)
+                VALUES ('Закрытый вопрос',?,?,?,(SELECT id FROM question_types WHERE question_type='SINGLE'))
+                RETURNING id
+                """, test, topic, difficulty);
+        jdbc.update("INSERT INTO question_answers(question_id,text,is_correct) VALUES (?,'Верно',true),(?,'Неверно',false)",
+                question, question);
+    }
+
+    private long finishPlanTest(long owner, long plan, long test, boolean correct) {
+        long attempt = attempts.start(owner, test, UUID.randomUUID(), plan);
+        fillPlanAttempt(owner, attempt, topic -> correct);
+        assertThat(attempts.finish(owner, attempt)).isTrue();
+        return attempt;
+    }
+
+    private void fillPlanAttempt(long owner, long attempt, java.util.function.LongPredicate correct) {
+        for (var question = attempts.view(owner, attempt).question(); question != null;
+                question = attempts.view(owner, attempt).question()) {
+            long topic = id("SELECT (question_snapshot->>'topicId')::bigint FROM session_answers WHERE id=?", question.id());
+            long option = id("""
+                    SELECT (value->>'id')::bigint FROM session_answers,jsonb_array_elements(question_snapshot->'options')
+                    WHERE session_answers.id=? AND (value->>'correct')::boolean=?
+                    """, question.id(), correct.test(topic));
+            attempts.answer(owner, attempt, question.id(), List.of(option), null);
+        }
     }
 
     private long id(String sql, Object... args) {

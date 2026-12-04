@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Мои планы', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <h1>Мои планы</h1>
+    <section class="plan-list">
+        <h2>В процессе</h2>
+        <p th:if="${active.isEmpty()}">Выберите программу в <a th:href="@{/catalog}">каталоге</a>, чтобы начать подготовку.</p>
+        <article class="panel study-panel plan-card" th:each="entry : ${active}">
+            <h3 th:text="${entry.plan.curriculum.direction}"></h3>
+            <p th:text="${entry.plan.curriculum.qualification}"></p>
+            <p th:text="${entry.plan.status == 'DIAGNOSTIC' ? 'Входная диагностика' : 'Подготовка'}"></p>
+            <p th:text="${entry.progress.current + ' из ' + entry.plan.targetLevel + ' уровней'}"></p>
+            <progress class="study-progress" th:value="${entry.progress.current}" th:max="${entry.plan.targetLevel}" aria-label="Прогресс"></progress>
+            <a class="btn notebook-primary mt-3" th:href="@{/plans/{id}(id=${entry.plan.id})}">Продолжить подготовку</a>
+        </article>
+    </section>
+    <section class="plan-list">
+        <h2>Завершённые</h2>
+        <p th:if="${completed.isEmpty()}">Завершённых планов пока нет.</p>
+        <article class="panel study-panel plan-card" th:each="entry : ${completed}">
+            <h3 th:text="${entry.plan.curriculum.direction}"></h3>
+            <p th:text="${entry.plan.curriculum.qualification}"></p>
+            <p th:text="${entry.progress.current + ' из ' + entry.plan.targetLevel + ' уровней'}"></p>
+            <progress class="study-progress" th:value="${entry.progress.current}" th:max="${entry.plan.targetLevel}" aria-label="Прогресс"></progress>
+            <a class="btn notebook-control mt-3" th:href="@{/plans/{id}(id=${entry.plan.id})}">Посмотреть план</a>
+        </article>
+    </section>
+</main>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Индивидуальный план', ~{::main})}">
+<main id="main" class="container main-area study-page" th:with="plan=${summary.plan}, progress=${summary.progress}">
+    <a class="back-link" th:href="@{/plans}">← Мои планы</a>
+    <span class="level-pill" th:text="${plan.curriculum.qualification}"></span>
+    <h1 th:text="${plan.curriculum.direction}"></h1>
+
+    <section class="panel study-panel" th:if="${plan.status == 'DIAGNOSTIC'}">
+        <h2>Входная диагностика</h2>
+        <p>После диагностики в плане появятся освоенные темы и начальный уровень.</p>
+        <p th:if="${diagnostic == null}">Для направления пока нет диагностического теста.</p>
+        <a th:if="${diagnostic != null}" class="btn notebook-primary"
+           th:href="@{/assessment/tests/{test}(test=${diagnostic.id},plan=${plan.id})}">Начать или продолжить диагностику</a>
+    </section>
+
+    <section class="panel study-panel" th:if="${plan.status == 'COMPLETED'}">
+        <h2>Подготовка завершена</h2>
+        <p th:text="${'Дата завершения: ' + #temporals.format(plan.completedAt,'dd.MM.yyyy')}"></p>
+        <a th:href="@{/assessment/attempts/{id}/result(id=${plan.finalAttemptId})}"
+           th:text="${'Результат итогового собеседования: ' + summary.finalScore + '%'}"></a>
+    </section>
+
+    <div class="study-metrics plan-metrics">
+        <div class="panel study-panel"><span>Начальный уровень</span>
+            <strong th:text="${plan.status == 'DIAGNOSTIC' ? '—' : plan.initialLevel}"></strong></div>
+        <div class="panel study-panel"><span>Текущий уровень</span><strong th:text="${progress.current}"></strong></div>
+        <div class="panel study-panel"><span>Целевой уровень</span><strong th:text="${plan.targetLevel}"></strong></div>
+    </div>
+    <p class="study-progress-label" th:text="${'Освоено тем: ' + progress.mastered + ' из ' + progress.topics.size()}"></p>
+    <progress class="study-progress" th:value="${progress.current}" th:max="${plan.targetLevel}" aria-label="Прогресс плана"></progress>
+    <p class="mt-3"><a th:href="@{/assessment/attempts(plan=${plan.id})}">История подготовки</a></p>
+
+    <h2>Темы программы</h2>
+    <section class="panel study-panel plan-chapter" th:each="chapter : ${chapters}">
+        <h3 th:text="${chapter[0].topic.chapter}"></h3>
+        <article class="plan-topic" th:each="row : ${chapter}" th:with="test=${thematic[row.topic.id]}">
+            <div>
+                <h4 th:text="${row.topic.name}"></h4>
+                <span class="plan-state" th:classappend="${row.status.mastered()} ? 'plan-mastered' : ''"
+                      th:text="${row.status.mastered() ? (row.status.name() == 'DIAGNOSTIC_PASSED' ? 'Освоена на диагностике' : 'Освоена') :
+                          (plan.status == 'DIAGNOSTIC' ? 'После диагностики' : (row.status.name() == 'IN_PROGRESS' ? 'В процессе' :
+                          (row.accessible ? 'Проверка доступна' : 'Сначала предыдущие темы')))}"></span>
+                <small class="d-block mt-2" th:if="${row.latest != null}"
+                       th:text="${'Лучший: ' + row.best + '% · последний: ' + row.latest + '%'}"></small>
+            </div>
+            <div class="plan-actions">
+                <a class="btn notebook-control" th:href="@{/catalog/topics/{id}(id=${row.topic.id})}">Материалы</a>
+                <a class="btn notebook-control" th:if="${plan.status != 'DIAGNOSTIC' and row.accessible and test != null}"
+                   th:href="@{/assessment/tests/{id}(id=${test.id},plan=${plan.id})}"
+                   th:text="${row.status.mastered() ? 'Повторить проверку' : 'Проверить знания'}"></a>
+                <span th:if="${plan.status != 'DIAGNOSTIC' and row.accessible and test == null}">Проверка пока не добавлена</span>
+            </div>
+        </article>
+    </section>
+
+    <section class="panel study-panel" th:if="${plan.status == 'ACTIVE'}">
+        <h2>Собеседования</h2>
+        <div class="plan-actions">
+            <a th:if="${mock != null}" class="btn notebook-control" th:href="@{/assessment/tests/{id}(id=${mock.id},plan=${plan.id})}">Пробное собеседование</a>
+            <span th:if="${mock == null}">Пробное собеседование пока не добавлено.</span>
+            <a th:if="${progress.allMastered() and finalTest != null}" class="btn notebook-primary"
+               th:href="@{/assessment/tests/{id}(id=${finalTest.id},plan=${plan.id})}">Итоговое собеседование</a>
+            <button type="button" class="btn notebook-control" th:unless="${progress.allMastered() and finalTest != null}"
+                    disabled aria-describedby="final-reason">Итоговое собеседование</button>
+        </div>
+        <p id="final-reason" class="mt-2 mb-0" th:unless="${progress.allMastered() and finalTest != null}"
+           th:text="${!progress.allMastered() ? 'Откроется после освоения всех обязательных тем.' : 'Итоговое собеседование пока не добавлено.'}"></p>
+    </section>
+
+    <section class="panel study-panel" th:if="${plan.status != 'DIAGNOSTIC' and !practice.isEmpty()}">
+        <h2>Тренировка</h2>
+        <ul class="mb-0">
+            <li th:each="test : ${practice}">
+                <a th:href="@{/assessment/tests/{id}(id=${test.id},plan=${plan.id})}" th:text="${test.title}"></a>
+            </li>
+        </ul>
+    </section>
+</main>
+</html>

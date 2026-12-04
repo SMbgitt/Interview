@@ -2,6 +2,8 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Результат попытки', ~{::main})}">
 <main id="main" class="container main-area study-page" th:with="context=${result.attempt.context}">
     <a class="back-link" th:href="@{/assessment/attempts}">← Мои попытки</a>
+    <a th:if="${result.attempt.planId != null}" class="back-link ms-3"
+       th:href="@{/plans/{id}(id=${result.attempt.planId})}">К плану →</a>
     <h1>Результат</h1>
     <p th:text="${context.test.title}"></p>
     <div class="study-metrics">
@@ -16,6 +18,8 @@
             <p th:text="${row.score == null ? 'Не проверена' : row.score + '% · ответов: ' + row.answered}"></p>
             <span class="level-pill" th:if="${context.test.diagnostic() and row.score != null}"
                   th:text="${row.mastered ? 'Освоена · +' + row.topic.levels : 'Требует изучения'}"></span>
+            <span class="level-pill" th:if="${context.test.type == 'MOCK' and row.score != null}"
+                  th:text="${row.score >= context.threshold ? 'Сильная сторона' : 'Стоит повторить'}"></span>
         </article>
     </div>
     <h2>Разбор ответов</h2>
@@ -31,6 +35,8 @@
             <p th:if="${item.criteria != null}" th:text="${'Критерии: ' + item.criteria}"></p>
         </div>
     </details>
-    <p class="mt-4"><a class="btn notebook-primary" th:href="@{/assessment/tests/{id}(id=${context.test.id})}">Пройти ещё раз</a></p>
+    <p class="mt-4" th:if="${result.attempt.planId == null}">
+        <a class="btn notebook-primary" th:href="@{/assessment/tests/{id}(id=${context.test.id})}">Пройти ещё раз</a>
+    </p>
 </main>
 </html>

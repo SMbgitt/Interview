@@ -18,10 +18,10 @@ import ru.interview.trainer.assessment.AttemptData.*;
 @Repository
 public class AttemptRepository {
     private static final String TESTS = """
-            SELECT t.id, t.title, t.test_type, coalesce(t.target_direction_id, chapter.direction_id) AS direction
+            SELECT t.id, t.title, t.test_type, t.target_type, t.target_id,
+                   coalesce(t.target_direction_id, chapter.direction_id) AS direction
             FROM tests t LEFT JOIN topics topic ON topic.id = t.target_topic_id
             LEFT JOIN chapters chapter ON chapter.id = coalesce(t.target_chapter_id, topic.chapter_id)
-            WHERE t.test_type IN ('DIAGNOSTIC', 'PRACTICE')
             """;
 
     private final JdbcTemplate jdbc;
@@ -33,16 +33,17 @@ public class AttemptRepository {
     }
 
     List<Test> tests(long direction) {
-        return jdbc.query(TESTS + " AND coalesce(t.target_direction_id, chapter.direction_id) = ? ORDER BY t.test_type,t.id",
+        return jdbc.query(TESTS + " WHERE coalesce(t.target_direction_id, chapter.direction_id) = ? ORDER BY t.test_type,t.id",
                 this::mapTest, direction);
     }
 
     Optional<Test> test(long id) {
-        return jdbc.query(TESTS + " AND t.id = ?", this::mapTest, id).stream().findFirst();
+        return jdbc.query(TESTS + " WHERE t.id = ?", this::mapTest, id).stream().findFirst();
     }
 
     private Test mapTest(ResultSet row, int index) throws SQLException {
-        return new Test(row.getLong("id"), row.getString("title"), row.getString("test_type"), row.getLong("direction"));
+        return new Test(row.getLong("id"), row.getString("title"), row.getString("test_type"), row.getLong("direction"),
+                row.getString("target_type"), row.getLong("target_id"));
     }
 
     void lockBank() {
@@ -79,12 +80,19 @@ public class AttemptRepository {
                 test.id(), test.directionId());
     }
 
-    Optional<Long> insert(long owner, UUID key, String version, Context context) {
+    Optional<Long> insert(long owner, UUID key, String version, Context context, Long plan) {
         return jdbc.query("""
-                INSERT INTO user_tests(user_id,test_id,request_key,scoring_version,attempt_context)
-                VALUES (?,?,?,?,?::jsonb) ON CONFLICT (user_id,request_key) DO NOTHING RETURNING id
-                """, (row, index) -> row.getLong(1), owner, context.test().id(), key, version, encode(context))
+                INSERT INTO user_tests(user_id,test_id,request_key,scoring_version,attempt_context,user_plan_id)
+                VALUES (?,?,?,?,?::jsonb,?) ON CONFLICT (user_id,request_key) DO NOTHING RETURNING id
+                """, (row, index) -> row.getLong(1), owner, context.test().id(), key, version, encode(context), plan)
                 .stream().findFirst();
+    }
+
+    Optional<Long> activeDiagnostic(long plan, long owner) {
+        return jdbc.query("""
+                SELECT id FROM user_tests WHERE user_plan_id=? AND user_id=? AND status='IN_PROGRESS'
+                    AND attempt_context->'test'->>'type'='DIAGNOSTIC' ORDER BY id LIMIT 1
+                """, (row, index) -> row.getLong(1), plan, owner).stream().findFirst();
     }
 
     Optional<Attempt> byKey(long owner, UUID key) {
@@ -106,12 +114,19 @@ public class AttemptRepository {
                 """, this::attempt, owner);
     }
 
+    List<Attempt> history(long owner, long plan) {
+        return jdbc.query("""
+                SELECT * FROM user_tests WHERE user_id=? AND user_plan_id=? AND attempt_context IS NOT NULL
+                ORDER BY started_at DESC,id DESC
+                """, this::attempt, owner, plan);
+    }
+
     private Attempt attempt(ResultSet row, int index) throws SQLException {
         String diagnostic = row.getString("diagnostic_result");
         return new Attempt(row.getLong("id"), row.getString("status"), row.getString("scoring_version"),
                 decode(row.getString("attempt_context"), Context.class), row.getBigDecimal("final_score"),
                 row.getObject("started_at", OffsetDateTime.class),
-                diagnostic == null ? null : decode(diagnostic, DiagnosticResult.class));
+                diagnostic == null ? null : decode(diagnostic, DiagnosticResult.class), row.getObject("user_plan_id", Long.class));
     }
 
     void reserve(long attemptId, BankQuestion question) {

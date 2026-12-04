@@ -8,8 +8,12 @@ public final class AttemptData {
     private AttemptData() {}
 
     public record Topic(long id, String name, int levels, int maximumDifficulty) {}
-    public record Test(long id, String title, String type, long directionId) {
+    public record Test(long id, String title, String type, long directionId, String targetType, long targetId) {
+        public Test(long id, String title, String type, long directionId) {
+            this(id, title, type, directionId, "DIRECTION", directionId);
+        }
         public boolean diagnostic() { return "DIAGNOSTIC".equals(type); }
+        public boolean standalone() { return diagnostic() || "PRACTICE".equals(type); }
     }
     public record Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence) {}
     public record Option(long id, String text, boolean correct) {}
@@ -20,7 +24,7 @@ public final class AttemptData {
     public record Item(long id, long questionId, Integer position, QuestionSnapshot snapshot,
                        boolean answered, String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth) {}
     public record Attempt(long id, String status, String version, Context context, BigDecimal score,
-                          OffsetDateTime started, DiagnosticResult diagnosticResult) {}
+                          OffsetDateTime started, DiagnosticResult diagnosticResult, Long planId) {}
     public record Choice(long id, String text) {}
     public record Prompt(long id, int position, String text, String type, List<Choice> options) {}
     public record TopicResult(Topic topic, long answered, BigDecimal score, boolean mastered) {}

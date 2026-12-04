@@ -2,6 +2,8 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${state.attempt.context.test.title}, ~{::main})}">
 <main id="main" class="container main-area study-page">
     <a class="back-link" th:href="@{/assessment/attempts}">← Мои попытки</a>
+    <a th:if="${state.attempt.planId != null}" class="back-link ms-3"
+       th:href="@{/plans/{id}(id=${state.attempt.planId})}">К плану →</a>
     <h1 th:text="${state.attempt.context.test.title}"></h1>
     <p class="study-progress-label" th:text="${'Сохранено ответов: ' + state.answered + ' из ' + state.attempt.context.budget}"></p>
     <progress class="study-progress" th:value="${state.answered}" th:max="${state.attempt.context.budget}"

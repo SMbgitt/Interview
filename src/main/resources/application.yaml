@@ -17,3 +17,5 @@ assessment:
   diagnostic:
     budget: ${ASSESSMENT_DIAGNOSTIC_BUDGET:12}
     minimum-evidence: ${ASSESSMENT_DIAGNOSTIC_MINIMUM_EVIDENCE:2}
+  topic-interview:
+    minimum-questions: ${ASSESSMENT_TOPIC_MINIMUM_QUESTIONS:2}

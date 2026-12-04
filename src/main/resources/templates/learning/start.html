@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Начало подготовки', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <a class="back-link" th:href="@{/catalog/directions/{id}(id=${direction.id})}">← К программе</a>
+    <section class="study-intro">
+        <div>
+            <h1>Начало подготовки</h1>
+            <h2 th:text="${direction.name}"></h2>
+            <p>Пройдите входную диагностику. План покажет уже освоенные темы и следующую доступную проверку.</p>
+            <form th:action="@{/plans/directions/{id}(id=${direction.id})}" method="post">
+                <button class="btn notebook-primary">Открыть мой план</button>
+            </form>
+        </div>
+        <div class="hero-art" aria-hidden="true"><div class="desk-art desk-day"></div><div class="desk-art desk-night"></div></div>
+    </section>
+</main>
+</html>

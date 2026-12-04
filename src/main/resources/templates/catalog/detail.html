@@ -9,7 +9,8 @@
     </div>
 
     <p th:if="${assessmentDirection != null}">
-        <a class="btn notebook-primary" th:href="@{/assessment/directions/{id}(id=${assessmentDirection})}">Диагностика и тренировка</a>
+        <a class="btn notebook-primary" th:href="@{/plans/directions/{id}(id=${assessmentDirection})}">Начать подготовку</a>
+        <a class="btn notebook-control" th:href="@{/assessment/directions/{id}(id=${assessmentDirection})}">Диагностика и тренировка</a>
     </p>
     <div class="detail-grid">
         <section>

@@ -37,6 +37,17 @@
 .study-feedback { margin-block: .6rem; padding: .8rem 1rem; }
 .study-feedback summary { cursor: pointer; font-weight: 650; }
 .study-feedback-body { padding: .75rem .4rem 0; overflow-wrap: anywhere; }
+.plan-metrics { max-width: 46rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.plan-list { margin-block: 1.5rem; }
+.plan-card { max-width: 44rem; }
+.plan-topic { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; padding-block: .9rem; }
+.plan-topic + .plan-topic { border-top: 1px dotted var(--edge); }
+.plan-topic h4 { font-size: 1.05rem; }
+.plan-state { color: var(--muted); font-weight: 650; }
+.plan-mastered { color: var(--sage-ink); background: var(--sage); padding: .15rem .5rem; border-radius: .45rem; }
+.plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.notebook .notebook-control:disabled { color: var(--muted); border-color: var(--edge); }
 @media (max-width: 680px) {
     .study-intro { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+    .plan-topic { grid-template-columns: minmax(0, 1fr); }
 }

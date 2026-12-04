@@ -36,26 +36,30 @@ public class AttemptController {
     }
 
     @GetMapping("/assessment/tests/{id}")
-    String startPage(@PathVariable long id, Model model) {
-        model.addAttribute("test", attempts.test(id));
+    String startPage(@PathVariable long id, @RequestParam(required = false) Long plan, Principal principal, Model model) {
+        model.addAttribute("test", attempts.preview(accounts.accountId(principal.getName()), id, plan));
+        model.addAttribute("planId", plan);
         model.addAttribute("key", UUID.randomUUID());
         return "assessment/start";
     }
 
     @PostMapping("/assessment/tests/{id}")
-    String start(@PathVariable long id, @RequestParam UUID key, Principal principal, RedirectAttributes redirect) {
+    String start(@PathVariable long id, @RequestParam UUID key, @RequestParam(required = false) Long plan,
+                 Principal principal, RedirectAttributes redirect) {
         try {
-            return "redirect:/assessment/attempts/" + attempts.start(accounts.accountId(principal.getName()), id, key);
+            return "redirect:/assessment/attempts/" + attempts.start(accounts.accountId(principal.getName()), id, key, plan);
         } catch (ResponseStatusException failure) {
             if (failure.getStatusCode() != HttpStatus.CONFLICT) throw failure;
             redirect.addFlashAttribute("assessmentError", failure.getReason());
+            if (plan != null) redirect.addAttribute("plan", plan);
             return "redirect:/assessment/tests/" + id;
         }
     }
 
     @GetMapping("/assessment/attempts")
-    String history(Principal principal, Model model) {
-        model.addAttribute("attempts", attempts.history(accounts.accountId(principal.getName())));
+    String history(@RequestParam(required = false) Long plan, Principal principal, Model model) {
+        model.addAttribute("attempts", attempts.history(accounts.accountId(principal.getName()), plan));
+        model.addAttribute("planId", plan);
         return "assessment/history";
     }
 

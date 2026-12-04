@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ru.interview.trainer.assessment.AttemptData.*;
+import ru.interview.trainer.learning.PlanService;
+import ru.interview.trainer.learning.PlanData.Plan;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,14 +30,17 @@ public class AttemptService {
     private final int budget;
     private final int threshold;
     private final int minimumEvidence;
+    private final int minimumTopicQuestions;
+    private final PlanService plans;
 
     public AttemptService(AttemptRepository repository, QuestionSelectionStrategy selection,
-                          ProgressCalculationStrategy progress, List<ScoringStrategy> strategies,
+                          ProgressCalculationStrategy progress, List<ScoringStrategy> strategies, PlanService plans,
                           @Value("${assessment.diagnostic.budget:12}") int budget,
                           @Value("${assessment.pass-threshold:80}") int threshold,
-                          @Value("${assessment.diagnostic.minimum-evidence:2}") int minimumEvidence) {
+                          @Value("${assessment.diagnostic.minimum-evidence:2}") int minimumEvidence,
+                          @Value("${assessment.topic-interview.minimum-questions:2}") int minimumTopicQuestions) {
         if (budget < MINIMUM_DIAGNOSTIC_SIZE || budget > 15 || threshold < 0 || threshold > 100
-                || minimumEvidence < 2 || minimumEvidence > 3) {
+                || minimumEvidence < 2 || minimumEvidence > 3 || minimumTopicQuestions < 1) {
             throw new IllegalArgumentException("Проверьте параметры оценивания");
         }
         this.repository = repository;
@@ -44,42 +50,82 @@ public class AttemptService {
         this.budget = budget;
         this.threshold = threshold;
         this.minimumEvidence = minimumEvidence;
+        this.minimumTopicQuestions = minimumTopicQuestions;
+        this.plans = plans;
     }
 
-    public List<Test> tests(long direction) { return repository.tests(direction); }
+    public List<Test> tests(long direction) { return repository.tests(direction).stream().filter(Test::standalone).toList(); }
+    public List<Test> planTests(long owner, long plan) { return repository.tests(plans.find(owner, plan).plan().directionId()); }
     public List<Attempt> history(long owner) { return repository.history(owner); }
-    public Test test(long id) { return repository.test(id).orElseThrow(AttemptService::missing); }
+    public List<Attempt> history(long owner, Long plan) {
+        if (plan == null) return history(owner);
+        plans.find(owner, plan);
+        return repository.history(owner, plan);
+    }
+    public Test preview(long owner, long id, Long plan) {
+        Test test = repository.test(id).orElseThrow(AttemptService::missing);
+        if (plan != null) plans.authorize(owner, plan, test, false);
+        else if (!test.standalone()) throw forbiddenPlan();
+        return test;
+    }
 
     @Transactional
     public long start(long owner, long testId, UUID key) {
+        return start(owner, testId, key, null);
+    }
+
+    @Transactional
+    public long start(long owner, long testId, UUID key, Long planId) {
         var existing = repository.byKey(owner, key);
-        if (existing.isPresent()) return reused(existing.get(), testId);
+        if (existing.isPresent()) return reused(existing.get(), testId, planId);
         repository.lockBank();
-        Test test = test(testId);
-        var bank = repository.bank(test).stream().filter(question -> eligible(question.snapshot(), test.diagnostic())).toList();
+        Test test = repository.test(testId).orElseThrow(AttemptService::missing);
+        Plan plan = planId == null ? null : plans.authorize(owner, planId, test, true);
+        if (plan == null && !test.standalone()) throw forbiddenPlan();
+        if (plan != null && test.diagnostic()) {
+            var active = repository.activeDiagnostic(planId, owner);
+            if (active.isPresent()) return active.get();
+        }
+        List<Topic> curriculum = plan == null ? repository.topics(test.directionId())
+                : plan.curriculum().topics().stream().map(topic -> new Topic(topic.id(), topic.name(), topic.levels(), 0)).toList();
+        Set<Long> included = curriculum.stream().map(Topic::id).collect(Collectors.toSet());
+        var bank = repository.bank(test).stream().filter(question -> included.contains(question.snapshot().topicId()))
+                .filter(question -> eligible(question.snapshot(), test.diagnostic())).toList();
         if (bank.isEmpty()) throw conflict("В тесте пока нет готовых вопросов");
         if (test.diagnostic() && bank.size() < MINIMUM_DIAGNOSTIC_SIZE) {
             throw conflict("Для диагностики нужно минимум 10 готовых закрытых вопросов");
         }
         var maximums = bank.stream().collect(Collectors.toMap(item -> item.snapshot().topicId(),
                 item -> item.snapshot().difficulty(), Math::max));
-        var topics = repository.topics(test.directionId()).stream()
-                .filter(topic -> test.diagnostic() || maximums.containsKey(topic.id()))
+        if ("TOPIC_INTERVIEW".equals(test.type()) && bank.size() < minimumTopicQuestions) {
+            throw conflict("Для тематической проверки недостаточно готовых вопросов");
+        }
+        if ("FINAL".equals(test.type()) && !maximums.keySet().containsAll(included)) {
+            throw conflict("Банк итогового собеседования пока не покрывает все темы плана");
+        }
+        var topics = curriculum.stream()
+                .filter(topic -> test.diagnostic() || "MOCK".equals(test.type()) || maximums.containsKey(topic.id()))
                 .map(topic -> new Topic(topic.id(), topic.name(), topic.levels(), maximums.getOrDefault(topic.id(), 0))).toList();
         int limit = test.diagnostic()
                 ? (int) Math.min(bank.size(), Math.max(budget, (long) topics.size() * minimumEvidence))
                 : bank.size();
         var context = new Context(test, topics, limit, threshold, minimumEvidence);
-        var inserted = repository.insert(owner, key, WeightedScoring.VERSION, context);
-        if (inserted.isEmpty()) return reused(repository.byKey(owner, key).orElseThrow(), testId);
+        var inserted = repository.insert(owner, key, WeightedScoring.VERSION, context, planId);
+        if (inserted.isEmpty()) return reused(repository.byKey(owner, key).orElseThrow(), testId, planId);
         long id = inserted.get();
         bank.forEach(question -> repository.reserve(id, question));
         issueNext(context, repository.items(id), 1);
+        if (planId != null) plans.beginTopic(planId, test);
         return id;
     }
 
-    private static long reused(Attempt attempt, long testId) {
-        if (attempt.context().test().id() != testId) throw conflict("Ключ запуска уже использован для другого теста");
+    private static ResponseStatusException forbiddenPlan() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Этот тест запускается из индивидуального плана");
+    }
+
+    private static long reused(Attempt attempt, long testId, Long plan) {
+        if (attempt.context().test().id() != testId || !Objects.equals(attempt.planId(), plan))
+            throw conflict("Ключ запуска уже использован для другого теста или плана");
         return attempt.id();
     }
 
@@ -157,7 +203,11 @@ public class AttemptService {
             long initial = topics.stream().filter(TopicResult::mastered).mapToLong(row -> row.topic().levels()).sum();
             diagnostic = new DiagnosticResult(topics, initial);
         }
-        repository.complete(id, correct, scoring.total(weighted), diagnostic);
+        var score = scoring.total(weighted);
+        repository.complete(id, correct, score, diagnostic);
+        if (attempt.planId() != null) {
+            plans.recordResult(owner, attempt.planId(), id, attempt.context().test(), diagnostic, score, attempt.context().threshold());
+        }
         return true;
     }
 
