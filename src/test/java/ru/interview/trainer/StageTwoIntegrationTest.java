@@ -533,6 +533,11 @@ class StageTwoIntegrationTest {
                     requests.getLast().get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 429);
         }
         assertThat(id("SELECT count(*) FROM user_tests WHERE user_id=?", owner)).isEqualTo(20);
+        mvc.perform(post("/assessment/tests/{id}", test).with(user(candidate)).with(csrf())
+                        .param("key", UUID.randomUUID().toString()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(content().string(containsString("Лимит новых попыток. Попробуйте позже")))
+                .andExpect(content().string(containsString("Начать новую попытку")));
     }
 
     @Test

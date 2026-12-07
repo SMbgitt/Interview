@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-07",
+  "scenario": "Java Backend Junior, тематическое собеседование по типам и объектной модели Java",
+  "environment": "Отдельная PostgreSQL 17 и локальное приложение OPENROUTER",
+  "limits": {
+    "attemptsPerUserAndApplicationPerTenMinutes": 2,
+    "callsPerUserAndApplicationPerTenMinutes": 4,
+    "callsPerAttempt": 4,
+    "maxOutputTokensPerCall": 850,
+    "automaticRetries": 0,
+    "recoveryCalls": 0
+  },
+  "observations": {
+    "cspBlockedInlineScript": true,
+    "resultBeforeEvaluationHttpStatus": 409,
+    "acceptedBackgroundRequestsMs": [59, 50, 56, 57],
+    "duplicateSubmissionCreatedAnotherCall": false,
+    "clarificationSavedAndResumed": true,
+    "progressLevels": [0, 0, 0, 10],
+    "resultAvailableAfterLoginFromHistory": true,
+    "thirdStartHttpStatus": 429,
+    "quotaRecheck": {
+      "fifthCallRejectedBeforeProvider": true,
+      "candidateAnswerPreservedWithoutGrade": true,
+      "localizedStartQuotaHttpStatus": 429
+    }
+  },
+  "calls": [
+    {"operation": "INTERVIEW", "model": "deepseek/deepseek-chat-v3-0324", "latencyMs": 2989, "inputTokens": 275, "outputTokens": 27, "costUsd": 0.000345875},
+    {"operation": "EVALUATE", "model": "openai/gpt-5.4-mini", "latencyMs": 3651, "inputTokens": 589, "outputTokens": 330, "costUsd": 0.00192675, "correctness": 96, "depth": 88, "score": 92.54},
+    {"operation": "EVALUATE", "model": "openai/gpt-5.4-mini", "latencyMs": 3423, "inputTokens": 534, "outputTokens": 317, "costUsd": 0.001827, "correctness": 98, "depth": 92, "score": 95.65},
+    {"operation": "EVALUATE", "model": "openai/gpt-5.4-mini", "latencyMs": 3455, "inputTokens": 509, "outputTokens": 351, "costUsd": 0.00196125, "correctness": 95, "depth": 88, "score": 91.58}
+  ],
+  "finalScore": 93.10,
+  "reportedCostUsd": 0.006060875
+}

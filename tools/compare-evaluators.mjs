@@ -29,17 +29,20 @@ async function evaluate(model, item, key, prompt) {
     const context = { direction: "Java Backend", qualification: "Junior", difficulty: 2,
         question, reference, criteria, answer, clarifications: [] };
     const request = {
-        model, max_tokens: 900, provider: { require_parameters: true },
+        model, max_tokens: 900, provider: { require_parameters: true, allow_fallbacks: false,
+            max_price: { prompt: 1, completion: 6 } },
         messages: [{ role: "system", content: prompt }, { role: "user", content: JSON.stringify(context) }],
         response_format: { type: "json_schema", json_schema: { name: "evaluator_v1", strict: true, schema } }
     };
     if (model.startsWith("openai/gpt-5")) request.reasoning = { effort: "low", exclude: true };
-    const report = { model, case: item.id, category: item.category, valid: false };
+    const body = JSON.stringify(request);
+    if (Buffer.byteLength(body, "utf8") > 7500) throw new Error("Benchmark input exceeds 7500 bytes");
+    const report = { model, case: item.id, category: item.category, expected: item.expected, valid: false };
     const start = performance.now();
     try {
         const response = await fetch(endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(45_000),
             headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-            body: JSON.stringify(request) });
+            body });
         if (!response.ok) {
             report.error = "http_" + response.status;
         } else {
@@ -110,6 +113,7 @@ function groupByCase(rows) {
 
 const { values } = parseArgs({ options: {
     model: { type: "string", multiple: true }, case: { type: "string", multiple: true },
+    category: { type: "string" },
     repeats: { type: "string", default: "2" }, "max-requests": { type: "string", default: "2" },
     live: { type: "boolean", default: false }
 } });
@@ -123,7 +127,8 @@ if (!models.length || !Number.isInteger(repeats) || repeats < 1 || repeats > 100
 
 const dataUrl = new URL("../docs/ai/evaluation-dataset.jsonl", import.meta.url);
 const data = (await readFile(dataUrl, "utf8")).trim().split(/\r?\n/).map(line => JSON.parse(line));
-const cases = values.case ? data.filter(row => values.case.includes(row.id)) : data;
+const cases = data.filter(row => (!values.case || values.case.includes(row.id))
+    && (!values.category || values.category === row.category));
 if (!cases.length || values.case?.some(id => !cases.some(row => row.id === id))) throw new Error("Unknown case");
 const scheduled = cases.flatMap(item => Array.from({ length: repeats }, () => models.map(model => [model, item])).flat());
 if (!values.live) {

@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
@@ -49,10 +50,15 @@ public class AttemptController {
 
     @PostMapping("/assessment/tests/{id}")
     String start(@PathVariable long id, @RequestParam UUID key, @RequestParam(required = false) Long plan,
-                 Principal principal, RedirectAttributes redirect) {
+                 Principal principal, RedirectAttributes redirect, Model model, HttpServletResponse response) {
         try {
             return "redirect:/assessment/attempts/" + attempts.start(accounts.accountId(principal.getName()), id, key, plan);
         } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
+                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+                model.addAttribute("assessmentError", failure.getReason());
+                return startPage(id, plan, principal, model);
+            }
             if (failure.getStatusCode() != HttpStatus.CONFLICT) throw failure;
             redirect.addFlashAttribute("assessmentError", failure.getReason());
             if (plan != null) redirect.addAttribute("plan", plan);
