@@ -21,11 +21,14 @@ public class AttemptController {
     private final AttemptService attempts;
     private final AccountService accounts;
     private final CatalogService catalog;
+    private final AiDialogueService dialogue;
 
-    public AttemptController(AttemptService attempts, AccountService accounts, CatalogService catalog) {
+    public AttemptController(AttemptService attempts, AccountService accounts, CatalogService catalog,
+                             AiDialogueService dialogue) {
         this.attempts = attempts;
         this.accounts = accounts;
         this.catalog = catalog;
+        this.dialogue = dialogue;
     }
 
     @GetMapping("/assessment/directions/{id}")
@@ -38,6 +41,7 @@ public class AttemptController {
     @GetMapping("/assessment/tests/{id}")
     String startPage(@PathVariable long id, @RequestParam(required = false) Long plan, Principal principal, Model model) {
         model.addAttribute("test", attempts.preview(accounts.accountId(principal.getName()), id, plan));
+        model.addAttribute("aiMode", dialogue.mode());
         model.addAttribute("planId", plan);
         model.addAttribute("key", UUID.randomUUID());
         return "assessment/start";
@@ -65,9 +69,12 @@ public class AttemptController {
 
     @GetMapping("/assessment/attempts/{id}")
     String attempt(@PathVariable long id, Principal principal, Model model) {
-        var view = attempts.view(accounts.accountId(principal.getName()), id);
+        long owner = accounts.accountId(principal.getName());
+        var view = attempts.view(owner, id);
         if ("COMPLETED".equals(view.attempt().status())) return "redirect:/assessment/attempts/" + id + "/result";
         model.addAttribute("state", view);
+        model.addAttribute("pending", dialogue.pending(owner, id));
+        model.addAttribute("aiMode", dialogue.mode());
         return "assessment/attempt";
     }
 
@@ -76,11 +83,27 @@ public class AttemptController {
                   @RequestParam(required = false) List<Long> choices, @RequestParam(required = false) String answer,
                   Principal principal, RedirectAttributes redirect) {
         try {
-            attempts.answer(accounts.accountId(principal.getName()), id, question, choices == null ? List.of() : choices, answer);
+            long owner = accounts.accountId(principal.getName());
+            if (dialogue.pending(owner, id) == null) {
+                attempts.answer(owner, id, question, choices == null ? List.of() : choices, answer);
+            }
         } catch (ResponseStatusException failure) {
             if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
             redirect.addFlashAttribute("assessmentError", failure.getReason());
         }
+        return "redirect:/assessment/attempts/" + id;
+    }
+
+    @PostMapping("/assessment/attempts/{id}/ai")
+    String process(@PathVariable long id, @RequestParam long item, @RequestParam UUID nonce, Principal principal) {
+        dialogue.process(accounts.accountId(principal.getName()), id, item, nonce);
+        return "redirect:/assessment/attempts/" + id;
+    }
+
+    @PostMapping("/assessment/attempts/{id}/clarification")
+    String clarification(@PathVariable long id, @RequestParam long item, @RequestParam long clarification,
+                         @RequestParam String answer, Principal principal) {
+        dialogue.answerClarification(accounts.accountId(principal.getName()), id, item, clarification, answer);
         return "redirect:/assessment/attempts/" + id;
     }
 

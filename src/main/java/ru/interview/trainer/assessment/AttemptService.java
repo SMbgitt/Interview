@@ -32,9 +32,11 @@ public class AttemptService {
     private final int minimumEvidence;
     private final int minimumTopicQuestions;
     private final PlanService plans;
+    private final InterviewHistory interviewHistory;
 
     public AttemptService(AttemptRepository repository, QuestionSelectionStrategy selection,
                           ProgressCalculationStrategy progress, List<ScoringStrategy> strategies, PlanService plans,
+                          InterviewHistory interviewHistory,
                           @Value("${assessment.diagnostic.budget:12}") int budget,
                           @Value("${assessment.pass-threshold:80}") int threshold,
                           @Value("${assessment.diagnostic.minimum-evidence:2}") int minimumEvidence,
@@ -52,6 +54,7 @@ public class AttemptService {
         this.minimumEvidence = minimumEvidence;
         this.minimumTopicQuestions = minimumTopicQuestions;
         this.plans = plans;
+        this.interviewHistory = interviewHistory;
     }
 
     public List<Test> tests(long direction) { return repository.tests(direction).stream().filter(Test::standalone).toList(); }
@@ -109,7 +112,9 @@ public class AttemptService {
         int limit = test.diagnostic()
                 ? (int) Math.min(bank.size(), Math.max(budget, (long) topics.size() * minimumEvidence))
                 : bank.size();
-        var context = new Context(test, topics, limit, threshold, minimumEvidence);
+        var program = plan == null ? repository.program(test.directionId())
+                : new Program(plan.curriculum().direction(), plan.curriculum().qualification());
+        var context = new Context(test, topics, limit, threshold, minimumEvidence, program);
         var inserted = repository.insert(owner, key, WeightedScoring.VERSION, context, planId);
         if (inserted.isEmpty()) return reused(repository.byKey(owner, key).orElseThrow(), testId, planId);
         long id = inserted.get();
@@ -143,9 +148,23 @@ public class AttemptService {
         var items = repository.items(id);
         var question = items.stream().filter(item -> item.position() != null && !item.answered()).findFirst()
                 .map(item -> new Prompt(item.id(), item.position(), item.snapshot().text(), item.snapshot().type(),
-                        item.snapshot().options().stream().map(o -> new Choice(o.id(), o.text())).toList())).orElse(null);
+                        item.snapshot().options().stream().map(o -> new Choice(o.id(), o.text())).toList(),
+                        allowsHint(attempt) ? item.snapshot().hint() : null)).orElse(null);
         return new View(attempt, question, items.stream().filter(Item::answered).count(),
                 items.stream().anyMatch(item -> item.answered() && item.score() == null));
+    }
+
+    static boolean allowsHint(Attempt attempt) {
+        return "MOCK".equals(attempt.context().test().type()) || "PRACTICE".equals(attempt.context().test().type());
+    }
+
+    @Transactional
+    public boolean finishWhenReady(long owner, long id) {
+        var attempt = find(owner, id, true);
+        if ("COMPLETED".equals(attempt.status())) return true;
+        var items = repository.items(id).stream().filter(item -> item.position() != null).toList();
+        return "IN_PROGRESS".equals(attempt.status()) && items.size() == attempt.context().budget()
+                && items.stream().allMatch(item -> item.answered() && item.score() != null) && finish(owner, id);
     }
 
     @Transactional
@@ -225,7 +244,9 @@ public class AttemptService {
             feedback.add(new Feedback(item.position(), q.text(),
                     q.options().stream().filter(option -> chosen.contains(option.id())).map(Option::text).toList(),
                     q.options().stream().filter(Option::correct).map(Option::text).toList(),
-                    item.answer(), item.score(), item.correctness(), item.depth(), q.reference(), q.criteria()));
+                    item.answer(), item.score(), item.correctness(), item.depth(), q.reference(), q.criteria(),
+                    q.open() ? interviewHistory.detail(item.id()) : null,
+                    q.open() ? interviewHistory.transcript(item.id()) : List.of()));
         }
         return new Result(attempt, topics, diagnostic == null ? 0 : diagnostic.initialLevel(), feedback);
     }
@@ -234,7 +255,7 @@ public class AttemptService {
         return repository.find(id, owner, lock).orElseThrow(AttemptService::missing);
     }
 
-    private ScoringStrategy scoring(Attempt attempt) {
+    ScoringStrategy scoring(Attempt attempt) {
         var strategy = strategies.get(attempt.version());
         if (strategy == null) throw new IllegalStateException("Нет стратегии " + attempt.version());
         return strategy;

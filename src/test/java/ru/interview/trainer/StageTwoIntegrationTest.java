@@ -24,7 +24,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import ru.interview.trainer.ai.AiFailure;
+import ru.interview.trainer.ai.InterviewProvider;
+import ru.interview.trainer.assessment.AiDialogueService;
 import ru.interview.trainer.assessment.AttemptService;
+import ru.interview.trainer.assessment.OpenAnswerEvaluator;
 import ru.interview.trainer.learning.PlanService;
 import ru.interview.trainer.learning.PlanData.Status;
 
@@ -70,6 +75,15 @@ class StageTwoIntegrationTest {
 
     @Autowired
     private PlanService plans;
+
+    @Autowired
+    private AiDialogueService dialogue;
+
+    @MockitoSpyBean
+    private OpenAnswerEvaluator evaluator;
+
+    @MockitoSpyBean
+    private InterviewProvider interviewer;
 
     @Autowired
     @Qualifier("demoCatalog")
@@ -429,6 +443,142 @@ class StageTwoIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT score FROM session_answers WHERE id=?", java.math.BigDecimal.class, item)).isNull();
         assertThat(jdbc.queryForObject("SELECT user_text FROM session_answers WHERE id=?", String.class, item))
                 .isEqualTo("Транзакция сохраняет согласованность.");
+        org.mockito.Mockito.doThrow(new AiFailure("NETWORK_OR_TIMEOUT", false)).doCallRealMethod()
+                .when(evaluator).evaluate(org.mockito.ArgumentMatchers.any());
+        UUID failedCall = UUID.randomUUID();
+        dialogue.process(owner, attempt, item, failedCall);
+        assertThat(dialogue.pending(owner, attempt).error()).isEqualTo("NETWORK_OR_TIMEOUT");
+        assertThat(jdbc.queryForObject("SELECT score FROM session_answers WHERE id=?", java.math.BigDecimal.class, item)).isNull();
+        dialogue.process(owner, attempt, item, failedCall);
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", attempt)).isEqualTo(1);
+        UUID retry = UUID.randomUUID();
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var together = new CountDownLatch(1);
+            var requests = java.util.stream.IntStream.range(0, 2).mapToObj(index -> workers.submit(() -> {
+                together.await();
+                dialogue.process(owner, attempt, item, retry);
+                return true;
+            })).toList();
+            together.countDown();
+            for (var call : requests) assertThat(call.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(attempts.result(owner, attempt).attempt().score()).isEqualByComparingTo("84.60");
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", attempt)).isEqualTo(2);
+        assertThat(id("SELECT count(*) FROM answer_recommendation WHERE session_answer_id=?", item)).isEqualTo(1);
+        var old = attempts.result(owner, attempt).feedback().getFirst().ai();
+        assertThat(old.model()).isEqualTo("local-mock");
+        assertThat(old.promptVersion()).isEqualTo("evaluator-v1");
+        mvc.perform(get("/assessment/attempts/{id}/result", attempt).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("демонстрационные оценки MOCK")));
+
+        long capped = attempts.start(owner, test, UUID.randomUUID());
+        long cappedItem = attempts.view(owner, capped).question().id();
+        attempts.answer(owner, capped, cappedItem, List.of(), "Ответ при исчерпанном лимите");
+        jdbc.update("""
+                INSERT INTO interview_ai_calls(id,user_test_id,session_answer_id,operation,mode,model,prompt_version,status,expires_at)
+                SELECT gen_random_uuid(),?,?,'EVALUATE','MOCK','test-fixture','test-v1','ERROR',now()
+                FROM generate_series(1,40)
+                """, capped, cappedItem);
+        dialogue.process(owner, capped, cappedItem, UUID.randomUUID());
+        assertThat(dialogue.pending(owner, capped).error()).isEqualTo("BUDGET");
+        assertThat(dialogue.pending(owner, capped).canProcess()).isFalse();
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", capped)).isEqualTo(40);
+    }
+
+    @Test
+    void persistsClarificationsAndCompletesThePlanOnlyAfterAnEvaluatedFinal() throws Exception {
+        String candidate = "ai_plan_" + unique();
+        String stranger = "ai_other_" + unique();
+        register(candidate);
+        register(stranger);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = demoDirection();
+        var topics = jdbc.queryForList("""
+                SELECT p.id FROM topics p JOIN chapters c ON c.id=p.chapter_id
+                WHERE c.direction_id=? ORDER BY c.sort_order,p.sort_order
+                """, Long.class, direction);
+        long plan = plans.start(owner, direction);
+        long diagnostic = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='DIAGNOSTIC'", direction);
+        long intake = attempts.start(owner, diagnostic, UUID.randomUUID(), plan);
+        for (var question = attempts.view(owner, intake).question(); question != null;
+                question = attempts.view(owner, intake).question()) {
+            long item = question.id();
+            boolean correct = id("SELECT (question_snapshot->>'topicId')::bigint FROM session_answers WHERE id=?", item)
+                    != topics.getFirst();
+            var options = jdbc.queryForList("""
+                    SELECT (value->>'id')::bigint FROM session_answers,jsonb_array_elements(question_snapshot->'options')
+                    WHERE session_answers.id=? AND (value->>'correct')::boolean=?
+                    LIMIT ?
+                    """, Long.class, item, correct, correct ? 10 : 1);
+            attempts.answer(owner, intake, item, options, null);
+        }
+        assertThat(attempts.finish(owner, intake)).isTrue();
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(30);
+        long thematic = id("SELECT id FROM tests WHERE target_topic_id=? AND test_type='TOPIC_INTERVIEW'", topics.getFirst());
+        long attempt = attempts.start(owner, thematic, UUID.randomUUID(), plan);
+        long item = attempts.view(owner, attempt).question().id();
+        String mainQuestion = attempts.view(owner, attempt).question().text();
+        org.mockito.Mockito.doReturn(new ru.interview.trainer.ai.AiReply<>("Первое уточнение?", "local-mock", "interviewer-v1", null))
+                .doReturn(new ru.interview.trainer.ai.AiReply<>("Второе уточнение?", "local-mock", "interviewer-v1", null))
+                .doReturn(new ru.interview.trainer.ai.AiReply<>("Третье уточнение?", "local-mock", "interviewer-v1", null))
+                .when(interviewer).clarify(org.mockito.ArgumentMatchers.argThat(input -> input.question().equals(mainQuestion)));
+        attempts.answer(owner, attempt, item, List.of(), "Экранируемый текст <script>candidate</script>");
+        mvc.perform(get("/assessment/attempts/{id}", attempt).with(user(stranger))).andExpect(status().isNotFound());
+        mvc.perform(post("/assessment/attempts/{id}/ai", attempt).with(user(stranger)).with(csrf())
+                        .param("item", "" + item).param("nonce", UUID.randomUUID().toString())).andExpect(status().isNotFound());
+        UUID nonce = UUID.randomUUID();
+        dialogue.process(owner, attempt, item, nonce);
+        dialogue.process(owner, attempt, item, nonce);
+        var question = dialogue.pending(owner, attempt).unanswered();
+        assertThat(question).isNotNull();
+        mvc.perform(get("/assessment/attempts/{id}", attempt).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("&lt;script&gt;candidate&lt;/script&gt;")))
+                .andExpect(content().string(containsString("Ваш ответ на уточнение")));
+        dialogue.answerClarification(owner, attempt, item, question.id(), "Пояснение кандидата");
+        dialogue.process(owner, attempt, item, UUID.randomUUID());
+        var second = dialogue.pending(owner, attempt).unanswered();
+        assertThat(second.question()).isEqualTo("Второе уточнение?");
+        dialogue.answerClarification(owner, attempt, item, second.id(), "Второе пояснение");
+        dialogue.process(owner, attempt, item, UUID.randomUUID());
+        completeOpen(owner, attempt);
+        assertThat(attempts.result(owner, attempt).feedback().getFirst().clarifications()).hasSize(2);
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
+        assertThat(attempts.finish(owner, attempt)).isTrue();
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
+
+        long finalTest = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='FINAL'", direction);
+        var low = new OpenAnswerEvaluator.Evaluation(java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                "Контролируемая оценка теста", List.of(), List.of(), List.of(), List.of());
+        org.mockito.Mockito.doReturn(new ru.interview.trainer.ai.AiReply<>(low, "test-fixture", "test-v1", null))
+                .when(evaluator).evaluate(org.mockito.ArgumentMatchers.argThat(input -> input.answer().equals("Неудачная попытка")));
+        long failed = attempts.start(owner, finalTest, UUID.randomUUID(), plan);
+        completeOpen(owner, failed, "Неудачная попытка");
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
+        long successful = attempts.start(owner, finalTest, UUID.randomUUID(), plan);
+        completeOpen(owner, successful);
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("COMPLETED");
+        assertThat(plans.find(owner, plan).plan().finalAttemptId()).isEqualTo(successful);
+        assertThat(attempts.result(owner, failed).attempt().score()).isEqualByComparingTo("0");
+    }
+
+    private void completeOpen(long owner, long attempt) {
+        completeOpen(owner, attempt, "Проверочный ответ кандидата");
+    }
+
+    private void completeOpen(long owner, long attempt, String answer) {
+        for (int step = 0; step < 100; step++) {
+            var view = attempts.view(owner, attempt);
+            if ("COMPLETED".equals(view.attempt().status())) return;
+            var pending = dialogue.pending(owner, attempt);
+            if (pending == null) {
+                attempts.answer(owner, attempt, view.question().id(), List.of(), answer);
+            } else if (pending.unanswered() != null) {
+                dialogue.answerClarification(owner, attempt, pending.item(), pending.unanswered().id(), answer);
+            } else {
+                dialogue.process(owner, attempt, pending.item(), pending.nonce());
+            }
+        }
+        throw new AssertionError("Открытая попытка не завершилась");
     }
 
     @Test

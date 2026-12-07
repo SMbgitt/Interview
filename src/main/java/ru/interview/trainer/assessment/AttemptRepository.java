@@ -50,6 +50,12 @@ public class AttemptRepository {
         jdbc.execute("SELECT pg_advisory_xact_lock_shared(527034, 2)");
     }
 
+    Program program(long direction) {
+        return jdbc.queryForObject("""
+                SELECT d.name,l.name FROM directions d JOIN levels l ON d.level_id=l.id WHERE d.id=?
+                """, (row, index) -> new Program(row.getString(1), row.getString(2)), direction);
+    }
+
     List<Topic> topics(long direction) {
         return jdbc.query("""
                 SELECT p.id,p.name,p.level_amount FROM topics p JOIN chapters c ON c.id=p.chapter_id
@@ -60,7 +66,7 @@ public class AttemptRepository {
     List<BankQuestion> bank(Test test) {
         return jdbc.query("""
                 SELECT q.id, q.topic_id, q.text, k.question_type, q.difficulty, q.reference_answer,
-                       q.evaluation_criteria, coalesce(options.items, '[]'::jsonb)
+                       q.evaluation_criteria, coalesce(options.items, '[]'::jsonb), q.hint
                 FROM questions q JOIN question_types k ON k.id=q.question_type_id
                 JOIN topics p ON p.id=q.topic_id JOIN chapters c ON c.id=p.chapter_id
                 JOIN tests t ON t.id=q.test_id
@@ -76,7 +82,7 @@ public class AttemptRepository {
                 ORDER BY q.id
                 """, (row, index) -> new BankQuestion(row.getLong(1),
                 new QuestionSnapshot(row.getLong(2), row.getString(3), row.getString(4), row.getInt(5),
-                        row.getString(6), row.getString(7), List.of(decode(row.getString(8), Option[].class)))),
+                        row.getString(6), row.getString(7), List.of(decode(row.getString(8), Option[].class)), row.getString(9))),
                 test.id(), test.directionId());
     }
 

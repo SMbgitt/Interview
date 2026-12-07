@@ -6,6 +6,9 @@
        th:href="@{/plans/{id}(id=${result.attempt.planId})}">К плану →</a>
     <h1>Результат</h1>
     <p th:text="${context.test.title}"></p>
+    <p class="level-pill" th:if="${result.feedback.?[ai != null and ai.mode == 'MOCK'].size() > 0}">
+        Результат содержит демонстрационные оценки MOCK
+    </p>
     <div class="study-metrics">
         <div class="panel study-panel"><span>Общий результат</span><strong th:text="${result.attempt.score + '%'}"></strong></div>
         <div class="panel study-panel" th:if="${context.test.diagnostic()}"><span>Начальный уровень</span><strong th:text="${result.initialLevel}"></strong></div>
@@ -31,6 +34,18 @@
             <p th:unless="${item.selected.isEmpty()}" th:text="${'Ваш выбор: ' + #strings.listJoin(item.selected, ', ')}"></p>
             <p th:unless="${item.correct.isEmpty()}" th:text="${'Правильные варианты: ' + #strings.listJoin(item.correct, ', ')}"></p>
             <p th:if="${item.answer != null}" th:text="${'Ваш ответ: ' + item.answer}"></p>
+            <div th:each="turn : ${item.clarifications}" class="interview-message">
+                <p th:text="${'Уточнение: ' + turn.question}"></p>
+                <p th:text="${'Ваш ответ: ' + turn.answer}"></p>
+            </div>
+            <section th:if="${item.ai != null}" th:with="estimate=${item.ai.evaluation}">
+                <p th:text="${estimate.feedback}"></p>
+                <p th:unless="${estimate.strengths.isEmpty()}" th:text="${'Сильные стороны: ' + #strings.listJoin(estimate.strengths, '; ')}"></p>
+                <p th:unless="${estimate.mistakes.isEmpty()}" th:text="${'Ошибки: ' + #strings.listJoin(estimate.mistakes, '; ')}"></p>
+                <p th:unless="${estimate.missingConcepts.isEmpty()}" th:text="${'Что раскрыть: ' + #strings.listJoin(estimate.missingConcepts, '; ')}"></p>
+                <p th:unless="${estimate.recommendations.isEmpty()}" th:text="${'Рекомендации: ' + #strings.listJoin(estimate.recommendations, '; ')}"></p>
+                <small th:text="${item.ai.model + ' · ' + item.ai.promptVersion}"></small>
+            </section>
             <p th:if="${item.reference != null}" th:text="${'Эталон: ' + item.reference}"></p>
             <p th:if="${item.criteria != null}" th:text="${'Критерии: ' + item.criteria}"></p>
         </div>

@@ -73,3 +73,9 @@ if (notebookMenu) {
         });
     });
 }
+document.querySelectorAll("form[data-ai-processing]").forEach((form) => {
+    form.addEventListener("submit", () => {
+        form.querySelector("button").disabled = true;
+        form.querySelector("[data-ai-wait]").hidden = false;
+    });
+});

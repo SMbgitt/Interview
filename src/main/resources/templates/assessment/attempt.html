@@ -8,9 +8,14 @@
     <p class="study-progress-label" th:text="${'Сохранено ответов: ' + state.answered + ' из ' + state.attempt.context.budget}"></p>
     <progress class="study-progress" th:value="${state.answered}" th:max="${state.attempt.context.budget}"
               aria-label="Сохранённые ответы"></progress>
-    <section class="panel study-panel" th:if="${state.question != null}" th:with="question=${state.question}">
+    <section class="panel study-panel" th:if="${pending == null and state.question != null}" th:with="question=${state.question}">
         <p class="study-progress-label" th:text="${'Вопрос ' + question.position + ' из ' + state.attempt.context.budget}"></p>
         <h2 th:text="${question.text}"></h2>
+        <p th:if="${question.type == 'OPEN'}">Сообщение интервьюера</p>
+        <p class="level-pill" th:if="${question.type == 'OPEN' and aiMode == 'MOCK'}">Демонстрационный режим MOCK</p>
+        <details th:if="${question.hint != null and !question.hint.isBlank()}">
+            <summary>Показать подсказку</summary><p th:text="${question.hint}"></p>
+        </details>
         <p class="study-error" role="alert" th:if="${assessmentError}" th:text="${assessmentError}"></p>
         <form class="stack" th:action="@{/assessment/attempts/{id}/answer(id=${state.attempt.id})}" method="post">
             <input type="hidden" name="question" th:value="${question.id}">
@@ -29,7 +34,41 @@
             <div><button class="btn notebook-primary">Сохранить ответ</button></div>
         </form>
     </section>
-    <section class="panel study-panel" th:if="${state.question == null}">
+    <section class="panel study-panel interview-panel" th:if="${pending != null}" th:with="turn=${pending.unanswered()}">
+        <p class="study-progress-label" th:text="${'Основной вопрос ' + pending.position + ' из ' + state.attempt.context.budget}"></p>
+        <p class="level-pill" th:if="${aiMode == 'MOCK'}">Демонстрационный режим MOCK</p>
+        <div class="interview-message"><strong>Интервьюер</strong><p th:text="${pending.question}"></p></div>
+        <div class="interview-message candidate"><strong>Вы</strong><p th:text="${pending.answer}"></p></div>
+        <th:block th:each="exchange : ${pending.turns}">
+            <div class="interview-message"><strong>Уточнение</strong><p th:text="${exchange.question}"></p></div>
+            <div class="interview-message candidate" th:if="${exchange.answer != null}">
+                <strong>Вы</strong><p th:text="${exchange.answer}"></p>
+            </div>
+        </th:block>
+        <p class="study-error" role="alert" th:if="${pending.error != null}"
+           th:text="${pending.error == 'BUDGET' ? 'Лимит запросов исчерпан. Ответ сохранён.' :
+               (pending.error == 'AUTHORIZATION' or pending.error == 'BALANCE' ?
+               'Сервис оценки недоступен. Ответ сохранён.' : 'Обработка не завершилась. Ответ сохранён, можно повторить.')}"></p>
+        <p role="status" th:if="${pending.busy}">Идёт обработка. Обновите страницу через несколько секунд.</p>
+        <form class="stack" th:if="${turn != null}" th:action="@{/assessment/attempts/{id}/clarification(id=${state.attempt.id})}" method="post">
+            <input type="hidden" name="item" th:value="${pending.item}">
+            <input type="hidden" name="clarification" th:value="${turn.id}">
+            <div><label for="clarification-answer">Ваш ответ на уточнение</label>
+                <textarea class="form-control" id="clarification-answer" name="answer" rows="4" required maxlength="4000"></textarea></div>
+            <div><button class="btn notebook-primary">Сохранить уточнение</button></div>
+        </form>
+        <p th:if="${turn == null and !pending.busy and !pending.canProcess and pending.error != 'BUDGET'}">
+            Лимит запросов исчерпан. Ответ сохранён.
+        </p>
+        <form th:if="${turn == null and !pending.busy and pending.canProcess}"
+              th:action="@{/assessment/attempts/{id}/ai(id=${state.attempt.id})}" method="post" data-ai-processing>
+            <input type="hidden" name="item" th:value="${pending.item}">
+            <input type="hidden" name="nonce" th:value="${pending.nonce}">
+            <button class="btn notebook-primary" th:text="${pending.error == null ? 'Продолжить собеседование' : 'Повторить обработку'}"></button>
+            <p role="status" hidden data-ai-wait>Ответ сохранён. Ожидаем модель…</p>
+        </form>
+    </section>
+    <section class="panel study-panel" th:if="${pending == null and state.question == null}">
         <h2>Все ответы сохранены</h2>
         <p th:if="${state.awaitingEvaluation}">Открытые ответы ожидают оценки. Итог появится после подключения оценщика.</p>
         <form th:unless="${state.awaitingEvaluation}" th:action="@{/assessment/attempts/{id}/finish(id=${state.attempt.id})}" method="post">

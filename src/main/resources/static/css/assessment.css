@@ -37,6 +37,16 @@
 .study-feedback { margin-block: .6rem; padding: .8rem 1rem; }
 .study-feedback summary { cursor: pointer; font-weight: 650; }
 .study-feedback-body { padding: .75rem .4rem 0; overflow-wrap: anywhere; }
+.interview-message {
+    width: min(100%, 41rem);
+    padding: .8rem 1rem;
+    margin: .55rem 0;
+    border: 1px solid var(--edge);
+    border-radius: .6rem .8rem .55rem .7rem;
+    overflow-wrap: anywhere;
+}
+.interview-message p { margin: .25rem 0 0; white-space: pre-wrap; }
+.interview-message.candidate { background: var(--paper); margin-left: auto; }
 .plan-metrics { max-width: 46rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 .plan-list { margin-block: 1.5rem; }
 .plan-card { max-width: 44rem; }

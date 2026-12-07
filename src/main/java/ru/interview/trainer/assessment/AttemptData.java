@@ -15,10 +15,19 @@ public final class AttemptData {
         public boolean diagnostic() { return "DIAGNOSTIC".equals(type); }
         public boolean standalone() { return diagnostic() || "PRACTICE".equals(type); }
     }
-    public record Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence) {}
+    public record Program(String direction, String qualification) {}
+    public record Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence, Program program) {
+        public Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence) {
+            this(test, topics, budget, threshold, minimumEvidence, null);
+        }
+    }
     public record Option(long id, String text, boolean correct) {}
     public record QuestionSnapshot(long topicId, String text, String type, int difficulty,
-                                   String reference, String criteria, List<Option> options) {
+                                   String reference, String criteria, List<Option> options, String hint) {
+        public QuestionSnapshot(long topicId, String text, String type, int difficulty,
+                                String reference, String criteria, List<Option> options) {
+            this(topicId, text, type, difficulty, reference, criteria, options, null);
+        }
         public boolean open() { return "OPEN".equals(type); }
     }
     public record Item(long id, long questionId, Integer position, QuestionSnapshot snapshot,
@@ -26,11 +35,12 @@ public final class AttemptData {
     public record Attempt(long id, String status, String version, Context context, BigDecimal score,
                           OffsetDateTime started, DiagnosticResult diagnosticResult, Long planId) {}
     public record Choice(long id, String text) {}
-    public record Prompt(long id, int position, String text, String type, List<Choice> options) {}
+    public record Prompt(long id, int position, String text, String type, List<Choice> options, String hint) {}
     public record TopicResult(Topic topic, long answered, BigDecimal score, boolean mastered) {}
     public record DiagnosticResult(List<TopicResult> topics, long initialLevel) {}
     public record Result(Attempt attempt, List<TopicResult> topics, long initialLevel, List<Feedback> feedback) {}
     public record Feedback(int position, String text, List<String> selected, List<String> correct,
                            String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth,
-                           String reference, String criteria) {}
+                           String reference, String criteria, InterviewHistory.Detail ai,
+                           List<ru.interview.trainer.ai.InterviewProvider.Turn> clarifications) {}
 }

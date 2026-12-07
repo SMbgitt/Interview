@@ -15,5 +15,36 @@ services:
       timeout: 3s
       retries: 15
 
+  app:
+    profiles: [app]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JDBC_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-interview}
+      POSTGRES_USER: ${POSTGRES_USER:-interview}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      AI_MODE: ${AI_MODE:-MOCK}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      AI_INTERVIEWER_MODEL: ${AI_INTERVIEWER_MODEL:-deepseek/deepseek-chat-v3-0324}
+      AI_EVALUATOR_MODEL: ${AI_EVALUATOR_MODEL:-openai/gpt-5.4-mini}
+      AI_REQUEST_TIMEOUT: ${AI_REQUEST_TIMEOUT:-30s}
+      AI_MAX_RETRIES: ${AI_MAX_RETRIES:-1}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-900}
+      AI_MAX_REQUESTS_PER_INTERVIEW: ${AI_MAX_REQUESTS_PER_INTERVIEW:-40}
+      AI_MAX_CLARIFICATIONS: ${AI_MAX_CLARIFICATIONS:-2}
+      AI_INTERVIEWER_STRUCTURED_OUTPUTS: ${AI_INTERVIEWER_STRUCTURED_OUTPUTS:-false}
+      APP_ADMIN_USERNAME: ${APP_ADMIN_USERNAME:-}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - materials:/app/var/materials
+
 volumes:
   postgres_data:
+  materials:

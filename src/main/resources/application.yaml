@@ -19,3 +19,16 @@ assessment:
     minimum-evidence: ${ASSESSMENT_DIAGNOSTIC_MINIMUM_EVIDENCE:2}
   topic-interview:
     minimum-questions: ${ASSESSMENT_TOPIC_MINIMUM_QUESTIONS:2}
+
+interview:
+  ai:
+    mode: ${AI_MODE:MOCK}
+    base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+    interviewer-model: ${AI_INTERVIEWER_MODEL:deepseek/deepseek-chat-v3-0324}
+    evaluator-model: ${AI_EVALUATOR_MODEL:openai/gpt-5.4-mini}
+    timeout: ${AI_REQUEST_TIMEOUT:30s}
+    max-retries: ${AI_MAX_RETRIES:1}
+    max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:900}
+    max-requests: ${AI_MAX_REQUESTS_PER_INTERVIEW:40}
+    max-clarifications: ${AI_MAX_CLARIFICATIONS:2}
+    interviewer-structured-outputs: ${AI_INTERVIEWER_STRUCTURED_OUTPUTS:false}
