@@ -4,6 +4,12 @@
     <a class="back-link" th:href="@{/plans}">← Мои планы</a>
     <span class="level-pill" th:text="${plan.curriculum.qualification}"></span>
     <h1 th:text="${plan.curriculum.direction}"></h1>
+    <section class="panel study-panel" th:if="${plan.demoHistory}">
+        <h2>Демонстрационная история</h2>
+        <p>План содержит результаты MOCK и доступен только для просмотра.</p>
+        <a th:href="@{/assessment/attempts(plan=${plan.id})}">История попыток</a>
+    </section>
+    <th:block th:unless="${plan.demoHistory}">
 
     <section class="panel study-panel" th:if="${plan.status == 'DIAGNOSTIC'}">
         <h2>Входная диагностика</h2>
@@ -75,5 +81,6 @@
             </li>
         </ul>
     </section>
+    </th:block>
 </main>
 </html>

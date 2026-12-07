@@ -21,6 +21,9 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain webSecurity(HttpSecurity http) throws Exception {
         return http
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+                                + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'")))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/", "/catalog/**", "/login", "/register",

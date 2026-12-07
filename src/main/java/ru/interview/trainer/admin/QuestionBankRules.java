@@ -70,7 +70,7 @@ class QuestionBankRules {
                 SELECT EXISTS (
                     SELECT 1 FROM user_topic_progress p JOIN user_plans plan ON plan.id=p.user_plan_id
                     JOIN topics t ON t.id=p.topic_id JOIN chapters c ON c.id=t.chapter_id
-                    WHERE plan.curriculum IS NOT NULL AND plan.status IN ('DIAGNOSTIC','ACTIVE')
+                    WHERE plan.curriculum IS NOT NULL AND plan.status IN ('DIAGNOSTIC','ACTIVE') AND NOT plan.demo_history
                       AND plan.direction_id<>c.direction_id AND
                 """ + scope + ")";
         if (Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, id))) {

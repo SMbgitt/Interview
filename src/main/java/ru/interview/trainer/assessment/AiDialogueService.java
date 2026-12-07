@@ -3,7 +3,11 @@ package ru.interview.trainer.assessment;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -12,12 +16,14 @@ import ru.interview.trainer.ai.AiFailure;
 import ru.interview.trainer.ai.AiPrompts;
 import ru.interview.trainer.ai.AiReply;
 import ru.interview.trainer.ai.AiSettings;
+import ru.interview.trainer.ai.AiLimits;
 import ru.interview.trainer.ai.InterviewProvider;
 import ru.interview.trainer.assessment.AttemptData.Attempt;
 import ru.interview.trainer.assessment.AttemptData.Item;
 
 @Service
 public class AiDialogueService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AiDialogueService.class);
     private final AttemptRepository attempts;
     private final AttemptService assessment;
     private final InterviewHistory history;
@@ -25,10 +31,15 @@ public class AiDialogueService {
     private final OpenAnswerEvaluator evaluator;
     private final AiSettings settings;
     private final TransactionTemplate transaction;
+    private final AiLimits limits;
+    private final InterviewQuota quota;
+    private final Executor workers;
+    private final ConcurrentHashMap<Long, UUID> queued = new ConcurrentHashMap<>();
 
     public AiDialogueService(AttemptRepository attempts, AttemptService assessment, InterviewHistory history,
                              InterviewProvider interviewer, OpenAnswerEvaluator evaluator, AiSettings settings,
-                             TransactionTemplate transaction) {
+                             TransactionTemplate transaction, AiLimits limits, InterviewQuota quota,
+                             @Qualifier("interviewWorkers") Executor workers) {
         this.attempts = attempts;
         this.assessment = assessment;
         this.history = history;
@@ -36,6 +47,9 @@ public class AiDialogueService {
         this.evaluator = evaluator;
         this.settings = settings;
         this.transaction = transaction;
+        this.limits = limits;
+        this.quota = quota;
+        this.workers = workers;
     }
 
     public String mode() { return settings.mode().name(); }
@@ -48,7 +62,8 @@ public class AiDialogueService {
                     .map(row -> new Turn(row.id(), row.question(), row.answer())).toList();
             var state = history.state(item.id());
             return new Pending(item.id(), item.position(), item.snapshot().text(), item.answer(), turns,
-                    history.busy(id), history.count(id) < settings.maxRequests(), state.error(), UUID.randomUUID(),
+                    queued.containsKey(id) || history.busy(id), modeMatches(attempt) && slots(id) > 0,
+                    modeMatches(attempt) ? state.error() : "MODE_MISMATCH", UUID.randomUUID(),
                     AttemptService.allowsHint(attempt) ? item.snapshot().hint() : null);
         }).orElse(null);
     }
@@ -67,6 +82,28 @@ public class AiDialogueService {
         });
     }
 
+    public void enqueue(long owner, long id, long itemId, UUID nonce) {
+        var state = pending(owner, id);
+        if (state == null || state.item() != itemId || state.busy() || !state.canProcess()
+                || state.unanswered() != null || history.exists(nonce)) return;
+        if (queued.putIfAbsent(id, nonce) != null) return;
+        try {
+            workers.execute(() -> {
+                try {
+                    process(owner, id, itemId, nonce);
+                } catch (RuntimeException failure) {
+                    LOG.error("AI job failed. Attempt {}, request {}, type {}", id, nonce,
+                            failure.getClass().getSimpleName());
+                } finally {
+                    queued.remove(id, nonce);
+                }
+            });
+        } catch (RejectedExecutionException full) {
+            queued.remove(id, nonce);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Очередь ИИ занята. Ответ сохранён");
+        }
+    }
+
     /** Claims and stores work in short transactions. The provider call runs between them. */
     public void process(long owner, long id, long itemId, UUID nonce) {
         UUID call = nonce;
@@ -81,7 +118,6 @@ public class AiDialogueService {
                 } else {
                     var reply = evaluator.evaluate(evaluationInput(job));
                     transaction.executeWithoutResult(status -> storeEvaluation(owner, job, reply));
-                    assessment.finishWhenReady(owner, id);
                 }
                 return;
             } catch (AiFailure failure) {
@@ -113,21 +149,43 @@ public class AiDialogueService {
         if (item == null || item.id() != itemId) return null;
         var turns = history.transcript(itemId);
         if (turns.stream().anyMatch(turn -> turn.answer() == null)) return null;
-        int available = settings.maxRequests() - history.count(id);
-        if (available <= 0) {
+        if (!modeMatches(attempt)) {
+            history.error(itemId, "MODE_MISMATCH");
+            return null;
+        }
+        if (slots(id) <= 0) {
             history.error(itemId, "BUDGET");
             return null;
         }
         long evaluationsLeft = items.stream().filter(row -> row.snapshot().open() && row.score() == null).count();
         boolean clarify = interviewMode(attempt) && !history.state(itemId).closed()
-                && turns.size() < settings.maxClarifications() && available > evaluationsLeft;
+                && turns.size() < settings.maxClarifications()
+                && settings.maxRequests() - history.count(id) > evaluationsLeft;
+        if (clarify && !quota.canCall(owner, settings.mode(), Math.toIntExact(evaluationsLeft) + 1)) clarify = false;
+        if (!clarify && !quota.canCall(owner, settings.mode(), 1)) {
+            history.error(itemId, "QUOTA");
+            return null;
+        }
+        history.pinMode(id, mode());
         String model = settings.mode() == AiSettings.Mode.MOCK ? "local-mock"
                 : (clarify ? settings.interviewerModel() : settings.evaluatorModel());
         if (!history.claim(nonce, id, itemId, clarify ? "INTERVIEW" : "EVALUATE", mode(),
                 model, clarify ? AiPrompts.INTERVIEWER : AiPrompts.EVALUATOR,
-                settings.timeout().toSeconds() + 15)) return null;
+                settings.timeout().toSeconds() + 15,
+                settings.mode() == AiSettings.Mode.OPENROUTER ? AiLimits.CALL_RESERVATION : java.math.BigDecimal.ZERO)) {
+            return null;
+        }
         history.error(itemId, null);
         return new Job(nonce, attempt, item, turns, clarify);
+    }
+
+    private boolean modeMatches(Attempt attempt) {
+        return attempt.aiMode() == null || mode().equals(attempt.aiMode());
+    }
+
+    private int slots(long attempt) {
+        return settings.maxRequests() + Math.min(limits.recoveryCalls(), history.evaluationFailures(attempt))
+                - history.count(attempt);
     }
 
     private void storeClarification(long owner, Job job, AiReply<String> reply) {
@@ -150,6 +208,7 @@ public class AiDialogueService {
         history.closeClarifications(job.item().id());
         history.grade(job.item().id(), grade,
                 new InterviewHistory.Detail(mode(), reply.model(), reply.promptVersion(), evaluation));
+        assessment.finishWhenReady(owner, job.attempt().id());
     }
 
     private InterviewProvider.Input interviewInput(Job job) {

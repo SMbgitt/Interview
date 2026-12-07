@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     if (Test-Path -LiteralPath '.env' -PathType Leaf) {
-        $allowed = '^(OPENROUTER_[A-Z_]+|AI_[A-Z_]+|POSTGRES_[A-Z_]+|APP_ADMIN_[A-Z_]+|SPRING_PROFILES_ACTIVE)$'
+        $allowed = '^(OPENROUTER_[A-Z_]+|AI_[A-Z0-9_]+|ATTEMPTS_[A-Z0-9_]+|POSTGRES_[A-Z_]+|APP_ADMIN_[A-Z_]+|SPRING_PROFILES_ACTIVE)$'
         foreach ($line in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot '.env'))) {
             if ($line -notmatch '^\s*([A-Z_][A-Z_0-9]*)\s*=\s*(.*?)\s*$') { continue }
             $name = $Matches[1]

@@ -33,7 +33,7 @@ public final class AttemptData {
     public record Item(long id, long questionId, Integer position, QuestionSnapshot snapshot,
                        boolean answered, String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth) {}
     public record Attempt(long id, String status, String version, Context context, BigDecimal score,
-                          OffsetDateTime started, DiagnosticResult diagnosticResult, Long planId) {}
+                          OffsetDateTime started, DiagnosticResult diagnosticResult, Long planId, String aiMode) {}
     public record Choice(long id, String text) {}
     public record Prompt(long id, int position, String text, String type, List<Choice> options, String hint) {}
     public record TopicResult(Topic topic, long answered, BigDecimal score, boolean mastered) {}

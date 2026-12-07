@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ru.interview.trainer.assessment.AttemptData.*;
 import ru.interview.trainer.learning.PlanService;
+import ru.interview.trainer.ai.AiSettings;
 import ru.interview.trainer.learning.PlanData.Plan;
 
 @Service
@@ -33,10 +34,12 @@ public class AttemptService {
     private final int minimumTopicQuestions;
     private final PlanService plans;
     private final InterviewHistory interviewHistory;
+    private final AiSettings aiSettings;
+    private final InterviewQuota quota;
 
     public AttemptService(AttemptRepository repository, QuestionSelectionStrategy selection,
                           ProgressCalculationStrategy progress, List<ScoringStrategy> strategies, PlanService plans,
-                          InterviewHistory interviewHistory,
+                          InterviewHistory interviewHistory, AiSettings aiSettings, InterviewQuota quota,
                           @Value("${assessment.diagnostic.budget:12}") int budget,
                           @Value("${assessment.pass-threshold:80}") int threshold,
                           @Value("${assessment.diagnostic.minimum-evidence:2}") int minimumEvidence,
@@ -55,6 +58,8 @@ public class AttemptService {
         this.minimumTopicQuestions = minimumTopicQuestions;
         this.plans = plans;
         this.interviewHistory = interviewHistory;
+        this.aiSettings = aiSettings;
+        this.quota = quota;
     }
 
     public List<Test> tests(long direction) { return repository.tests(direction).stream().filter(Test::standalone).toList(); }
@@ -82,6 +87,8 @@ public class AttemptService {
         var existing = repository.byKey(owner, key);
         if (existing.isPresent()) return reused(existing.get(), testId, planId);
         repository.lockBank();
+        existing = repository.byKey(owner, key);
+        if (existing.isPresent()) return reused(existing.get(), testId, planId);
         Test test = repository.test(testId).orElseThrow(AttemptService::missing);
         Plan plan = planId == null ? null : plans.authorize(owner, planId, test, true);
         if (plan == null && !test.standalone()) throw forbiddenPlan();
@@ -115,12 +122,18 @@ public class AttemptService {
         var program = plan == null ? repository.program(test.directionId())
                 : new Program(plan.curriculum().direction(), plan.curriculum().qualification());
         var context = new Context(test, topics, limit, threshold, minimumEvidence, program);
-        var inserted = repository.insert(owner, key, WeightedScoring.VERSION, context, planId);
+        int evaluations = (int) bank.stream().filter(question -> question.snapshot().open()).count();
+        if (evaluations > aiSettings.maxRequests()) throw conflict("Лимита не хватит на обязательные открытые ответы");
+        quota.checkStart(owner, evaluations, aiSettings.mode());
+        var inserted = repository.insert(owner, key, WeightedScoring.VERSION, context, planId,
+                evaluations == 0 ? null : aiSettings.mode().name());
         if (inserted.isEmpty()) return reused(repository.byKey(owner, key).orElseThrow(), testId, planId);
         long id = inserted.get();
         bank.forEach(question -> repository.reserve(id, question));
         issueNext(context, repository.items(id), 1);
-        if (planId != null) plans.beginTopic(planId, test);
+        if (planId != null && (evaluations == 0 || aiSettings.mode() != AiSettings.Mode.MOCK)) {
+            plans.beginTopic(planId, test);
+        }
         return id;
     }
 
@@ -224,7 +237,7 @@ public class AttemptService {
         }
         var score = scoring.total(weighted);
         repository.complete(id, correct, score, diagnostic);
-        if (attempt.planId() != null) {
+        if (attempt.planId() != null && !interviewHistory.demonstration(attempt)) {
             plans.recordResult(owner, attempt.planId(), id, attempt.context().test(), diagnostic, score, attempt.context().threshold());
         }
         return true;
@@ -237,14 +250,16 @@ public class AttemptService {
                 .filter(item -> item.position() != null && item.answered()).toList();
         var diagnostic = attempt.diagnosticResult();
         var topics = diagnostic == null ? progress.topics(attempt.context(), items, scoring(attempt)) : diagnostic.topics();
+        boolean showKey = !interviewHistory.demonstration(attempt);
         List<Feedback> feedback = new ArrayList<>();
         for (var item : items) {
             var q = item.snapshot();
             var chosen = repository.selected(item.id());
             feedback.add(new Feedback(item.position(), q.text(),
                     q.options().stream().filter(option -> chosen.contains(option.id())).map(Option::text).toList(),
-                    q.options().stream().filter(Option::correct).map(Option::text).toList(),
-                    item.answer(), item.score(), item.correctness(), item.depth(), q.reference(), q.criteria(),
+                    showKey ? q.options().stream().filter(Option::correct).map(Option::text).toList() : List.of(),
+                    item.answer(), item.score(), item.correctness(), item.depth(),
+                    showKey ? q.reference() : null, showKey ? q.criteria() : null,
                     q.open() ? interviewHistory.detail(item.id()) : null,
                     q.open() ? interviewHistory.transcript(item.id()) : List.of()));
         }

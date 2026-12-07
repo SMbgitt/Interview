@@ -46,10 +46,15 @@
             </div>
         </th:block>
         <p class="study-error" role="alert" th:if="${pending.error != null}"
-           th:text="${pending.error == 'BUDGET' ? 'Лимит запросов исчерпан. Ответ сохранён.' :
-               (pending.error == 'AUTHORIZATION' or pending.error == 'BALANCE' ?
-               'Сервис оценки недоступен. Ответ сохранён.' : 'Обработка не завершилась. Ответ сохранён, можно повторить.')}"></p>
-        <p role="status" th:if="${pending.busy}">Идёт обработка. Обновите страницу через несколько секунд.</p>
+           th:switch="${pending.error}">
+            <span th:case="'BUDGET'">Резерв попытки исчерпан. Ответ сохранён в истории.</span>
+            <span th:case="'MODE_MISMATCH'">Попытка использует другой режим ИИ. Ответ сохранён.</span>
+            <span th:case="'QUOTA'">Временный лимит ИИ исчерпан. Ответ сохранён, повторите позже.</span>
+            <span th:case="'AUTHORIZATION'">Сервис оценки недоступен. Ответ сохранён.</span>
+            <span th:case="'BALANCE'">Сервис оценки недоступен. Ответ сохранён.</span>
+            <span th:case="*">Обработка не завершилась. Ответ сохранён, можно повторить.</span>
+        </p>
+        <p role="status" th:if="${pending.busy}" data-ai-busy>Идёт обработка. Страница обновится автоматически.</p>
         <form class="stack" th:if="${turn != null}" th:action="@{/assessment/attempts/{id}/clarification(id=${state.attempt.id})}" method="post">
             <input type="hidden" name="item" th:value="${pending.item}">
             <input type="hidden" name="clarification" th:value="${turn.id}">
@@ -57,9 +62,6 @@
                 <textarea class="form-control" id="clarification-answer" name="answer" rows="4" required maxlength="4000"></textarea></div>
             <div><button class="btn notebook-primary">Сохранить уточнение</button></div>
         </form>
-        <p th:if="${turn == null and !pending.busy and !pending.canProcess and pending.error != 'BUDGET'}">
-            Лимит запросов исчерпан. Ответ сохранён.
-        </p>
         <form th:if="${turn == null and !pending.busy and pending.canProcess}"
               th:action="@{/assessment/attempts/{id}/ai(id=${state.attempt.id})}" method="post" data-ai-processing>
             <input type="hidden" name="item" th:value="${pending.item}">

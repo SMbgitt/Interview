@@ -52,7 +52,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "APP_ADMIN_USERNAME=stage2_admin",
         "APP_ADMIN_EMAIL=admin-fixture@example.test",
         "APP_ADMIN_PASSWORD=stage2-test-only!",
-        "APP_MATERIALS_DIR=target/stage-two-test-materials"
+        "APP_MATERIALS_DIR=target/stage-two-test-materials",
+        "interview.limits.attempts-per-user=20",
+        "interview.limits.attempts-per-app=300",
+        "interview.limits.calls-per-user=100",
+        "interview.limits.calls-per-app=1000"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("demo")
@@ -483,10 +487,56 @@ class StageTwoIntegrationTest {
         assertThat(dialogue.pending(owner, capped).error()).isEqualTo("BUDGET");
         assertThat(dialogue.pending(owner, capped).canProcess()).isFalse();
         assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", capped)).isEqualTo(40);
+
+        jdbc.update("""
+                UPDATE interview_ai_calls SET error_code='EXPIRED' WHERE id=(
+                    SELECT id FROM interview_ai_calls WHERE user_test_id=? ORDER BY id LIMIT 1
+                )
+                """, capped);
+        assertThat(dialogue.pending(owner, capped).canProcess()).isTrue();
+        var recovery = dialogue.pending(owner, capped).nonce().toString();
+        mvc.perform(post("/assessment/attempts/{id}/ai", capped).with(user(candidate))
+                        .param("item", "" + cappedItem).param("nonce", recovery)).andExpect(status().isForbidden());
+        mvc.perform(post("/assessment/attempts/{id}/ai", capped).with(user(candidate)).with(csrf())
+                        .param("item", "" + cappedItem).param("nonce", recovery)).andExpect(status().is3xxRedirection());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(
+                () -> "COMPLETED".equals(attempts.view(owner, capped).attempt().status()));
+        assertThat(attempts.result(owner, capped).attempt().score()).isEqualByComparingTo("84.60");
+        assertThat(attempts.result(owner, capped).feedback().getFirst().reference()).isNull();
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", capped)).isEqualTo(41);
     }
 
     @Test
-    void persistsClarificationsAndCompletesThePlanOnlyAfterAnEvaluatedFinal() throws Exception {
+    void preventsConcurrentStartsFromCrossingAccountLimit() throws Exception {
+        String candidate = "quota_" + unique();
+        register(candidate);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = planDirection();
+        long chapter = id("INSERT INTO chapters(direction_id,name,sort_order) VALUES (?,'Quota',1) RETURNING id", direction);
+        long topic = id("INSERT INTO topics(chapter_id,name,level_amount,sort_order) VALUES (?,'Quota',10,1) RETURNING id", chapter);
+        long test = planTest(direction, "DIRECTION", "PRACTICE");
+        closedQuestion(test, topic, 1);
+        for (int i = 0; i < 19; i++) attempts.start(owner, test, UUID.randomUUID());
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var together = new CountDownLatch(1);
+            var requests = java.util.stream.IntStream.range(0, 2).mapToObj(index -> workers.submit(() -> {
+                together.await();
+                try {
+                    attempts.start(owner, test, UUID.randomUUID());
+                    return 200;
+                } catch (org.springframework.web.server.ResponseStatusException rejected) {
+                    return rejected.getStatusCode().value();
+                }
+            })).toList();
+            together.countDown();
+            assertThat(List.of(requests.getFirst().get(10, TimeUnit.SECONDS),
+                    requests.getLast().get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 429);
+        }
+        assertThat(id("SELECT count(*) FROM user_tests WHERE user_id=?", owner)).isEqualTo(20);
+    }
+
+    @Test
+    void persistsClarificationsButMockAndMixedResultsCannotAdvanceAPlan() throws Exception {
         String candidate = "ai_plan_" + unique();
         String stranger = "ai_other_" + unique();
         register(candidate);
@@ -539,11 +589,22 @@ class StageTwoIntegrationTest {
         var second = dialogue.pending(owner, attempt).unanswered();
         assertThat(second.question()).isEqualTo("Второе уточнение?");
         dialogue.answerClarification(owner, attempt, item, second.id(), "Второе пояснение");
+        jdbc.update("UPDATE user_tests SET ai_mode='OPENROUTER' WHERE id=?", attempt);
+        dialogue.process(owner, attempt, item, UUID.randomUUID());
+        assertThat(dialogue.pending(owner, attempt).error()).isEqualTo("MODE_MISMATCH");
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", attempt)).isEqualTo(2);
+        jdbc.update("UPDATE user_tests SET ai_mode='MOCK' WHERE id=?", attempt);
         dialogue.process(owner, attempt, item, UUID.randomUUID());
         completeOpen(owner, attempt);
         assertThat(attempts.result(owner, attempt).feedback().getFirst().clarifications()).hasSize(2);
-        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(30);
         assertThat(attempts.finish(owner, attempt)).isTrue();
+        jdbc.update("UPDATE user_tests SET ai_mode='MIXED' WHERE id=?", attempt);
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(30);
+        long closedThematic = planTest(topics.getFirst(), "TOPIC", "TOPIC_INTERVIEW");
+        closedQuestion(closedThematic, topics.getFirst(), 1);
+        closedQuestion(closedThematic, topics.getFirst(), 2);
+        finishPlanTest(owner, plan, closedThematic, true);
         assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
 
         long finalTest = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='FINAL'", direction);
@@ -556,8 +617,8 @@ class StageTwoIntegrationTest {
         assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
         long successful = attempts.start(owner, finalTest, UUID.randomUUID(), plan);
         completeOpen(owner, successful);
-        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("COMPLETED");
-        assertThat(plans.find(owner, plan).plan().finalAttemptId()).isEqualTo(successful);
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
+        assertThat(plans.find(owner, plan).plan().finalAttemptId()).isNull();
         assertThat(attempts.result(owner, failed).attempt().score()).isEqualByComparingTo("0");
     }
 
@@ -770,7 +831,7 @@ class StageTwoIntegrationTest {
             attempts.answer(owner, pending, item, List.of(), "Текст кандидата");
         }
         assertThat(attempts.finish(owner, pending)).isFalse();
-        assertThat(plans.find(owner, plan).progress().topics().get(1).status()).isEqualTo(Status.IN_PROGRESS);
+        assertThat(plans.find(owner, plan).progress().topics().get(1).status()).isEqualTo(Status.NOT_STARTED);
         assertThat(plans.find(owner, plan).progress().current()).isEqualTo(20);
 
         finishPlanTest(owner, plan, thematic.get(1), true);

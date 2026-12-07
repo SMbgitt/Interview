@@ -79,3 +79,6 @@ document.querySelectorAll("form[data-ai-processing]").forEach((form) => {
         form.querySelector("[data-ai-wait]").hidden = false;
     });
 });
+if (document.querySelector("[data-ai-busy]")) {
+    window.setTimeout(() => window.location.reload(), 2500);
+}

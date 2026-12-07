@@ -86,11 +86,11 @@ public class AttemptRepository {
                 test.id(), test.directionId());
     }
 
-    Optional<Long> insert(long owner, UUID key, String version, Context context, Long plan) {
+    Optional<Long> insert(long owner, UUID key, String version, Context context, Long plan, String aiMode) {
         return jdbc.query("""
-                INSERT INTO user_tests(user_id,test_id,request_key,scoring_version,attempt_context,user_plan_id)
-                VALUES (?,?,?,?,?::jsonb,?) ON CONFLICT (user_id,request_key) DO NOTHING RETURNING id
-                """, (row, index) -> row.getLong(1), owner, context.test().id(), key, version, encode(context), plan)
+                INSERT INTO user_tests(user_id,test_id,request_key,scoring_version,attempt_context,user_plan_id,ai_mode)
+                VALUES (?,?,?,?,?::jsonb,?,?) ON CONFLICT (user_id,request_key) DO NOTHING RETURNING id
+                """, (row, index) -> row.getLong(1), owner, context.test().id(), key, version, encode(context), plan, aiMode)
                 .stream().findFirst();
     }
 
@@ -132,7 +132,8 @@ public class AttemptRepository {
         return new Attempt(row.getLong("id"), row.getString("status"), row.getString("scoring_version"),
                 decode(row.getString("attempt_context"), Context.class), row.getBigDecimal("final_score"),
                 row.getObject("started_at", OffsetDateTime.class),
-                diagnostic == null ? null : decode(diagnostic, DiagnosticResult.class), row.getObject("user_plan_id", Long.class));
+                diagnostic == null ? null : decode(diagnostic, DiagnosticResult.class), row.getObject("user_plan_id", Long.class),
+                row.getString("ai_mode"));
     }
 
     void reserve(long attemptId, BankQuestion question) {

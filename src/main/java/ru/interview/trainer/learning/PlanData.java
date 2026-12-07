@@ -10,7 +10,7 @@ public final class PlanData {
     public record Topic(long id, long chapterId, String chapter, String name, int levels) {}
     public record Curriculum(String direction, String qualification, List<Topic> topics) {}
     public record Plan(long id, long directionId, String status, int initialLevel, int targetLevel,
-                       Curriculum curriculum, OffsetDateTime completedAt, Long finalAttemptId) {}
+                       Curriculum curriculum, OffsetDateTime completedAt, Long finalAttemptId, boolean demoHistory) {}
     public enum Status {
         NOT_STARTED, IN_PROGRESS, DIAGNOSTIC_PASSED, COMPLETED;
 

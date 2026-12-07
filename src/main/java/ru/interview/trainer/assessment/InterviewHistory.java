@@ -78,12 +78,31 @@ public class InterviewHistory {
         return jdbc.queryForObject("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?", Integer.class, attempt);
     }
 
+    boolean demonstration(AttemptData.Attempt attempt) {
+        return "MOCK".equals(attempt.aiMode()) || "MIXED".equals(attempt.aiMode())
+                || Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM interview_ai_calls WHERE user_test_id=? AND mode='MOCK')
+                """, Boolean.class, attempt.id()));
+    }
+
+    void pinMode(long attempt, String mode) {
+        jdbc.update("UPDATE user_tests SET ai_mode=? WHERE id=? AND ai_mode IS NULL", mode, attempt);
+    }
+
+    int evaluationFailures(long attempt) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM interview_ai_calls
+                WHERE user_test_id=? AND operation='EVALUATE' AND status='ERROR' AND error_code IS NOT NULL
+                """, Integer.class, attempt);
+    }
+
     boolean claim(UUID id, long attempt, long item, String operation, String mode, String model, String version,
-                  long leaseSeconds) {
+                  long leaseSeconds, java.math.BigDecimal reservation) {
         return jdbc.update("""
-                INSERT INTO interview_ai_calls(id,user_test_id,session_answer_id,operation,mode,model,prompt_version,status,expires_at)
-                VALUES (?,?,?,?,?,?,?,'RUNNING',now()+ (? * interval '1 second')) ON CONFLICT(id) DO NOTHING
-                """, id, attempt, item, operation, mode, model, version, leaseSeconds) == 1;
+                INSERT INTO interview_ai_calls(id,user_test_id,session_answer_id,operation,mode,model,prompt_version,status,
+                                               expires_at,reserved_cost)
+                VALUES (?,?,?,?,?,?,?,'RUNNING',now()+ (? * interval '1 second'),?) ON CONFLICT(id) DO NOTHING
+                """, id, attempt, item, operation, mode, model, version, leaseSeconds, reservation) == 1;
     }
 
     boolean finishCall(UUID id, String model, String error, AiReply.Usage usage) {

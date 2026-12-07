@@ -42,7 +42,7 @@ class PlanRepository {
         return jdbc.query("""
                 INSERT INTO user_plans(user_id,direction_id,target_level,status,curriculum)
                 VALUES (?,?,?,'DIAGNOSTIC',?::jsonb)
-                ON CONFLICT (user_id,direction_id) WHERE status IN ('DIAGNOSTIC','ACTIVE') DO NOTHING
+                ON CONFLICT (user_id,direction_id) WHERE status IN ('DIAGNOSTIC','ACTIVE') AND NOT demo_history DO NOTHING
                 RETURNING id
                 """, (row, index) -> row.getLong(1), owner, direction, target, encode(curriculum)).stream().findFirst();
     }
@@ -50,7 +50,7 @@ class PlanRepository {
     Optional<Long> unfinished(long owner, long direction) {
         return jdbc.query("""
                 SELECT id FROM user_plans WHERE user_id=? AND direction_id=? AND status IN ('DIAGNOSTIC','ACTIVE')
-                    AND curriculum IS NOT NULL
+                    AND curriculum IS NOT NULL AND NOT demo_history
                 """, (row, index) -> row.getLong(1), owner, direction).stream().findFirst();
     }
 
@@ -71,7 +71,8 @@ class PlanRepository {
     private Plan map(ResultSet row, int index) throws SQLException {
         return new Plan(row.getLong("id"), row.getLong("direction_id"), row.getString("status"),
                 row.getInt("start_level"), row.getInt("target_level"), decode(row.getString("curriculum")),
-                row.getObject("completed_at", OffsetDateTime.class), row.getObject("final_attempt_id", Long.class));
+                row.getObject("completed_at", OffsetDateTime.class), row.getObject("final_attempt_id", Long.class),
+                row.getBoolean("demo_history"));
     }
 
     void initialize(long id, Curriculum curriculum) {
@@ -94,6 +95,9 @@ class PlanRepository {
                     SELECT (attempt_context->'test'->>'targetId')::bigint AS topic, final_score, completed_at, id
                     FROM user_tests WHERE user_plan_id=? AND status='COMPLETED'
                       AND attempt_context->'test'->>'type'='TOPIC_INTERVIEW'
+                      AND coalesce(ai_mode,'OPENROUTER') NOT IN ('MOCK','MIXED')
+                      AND NOT EXISTS (SELECT 1 FROM interview_ai_calls c
+                                      WHERE c.user_test_id=user_tests.id AND c.mode='MOCK')
                 ) results ORDER BY topic, completed_at DESC,id DESC
                 """, rows -> {
             Map<Long, PlanProgress.Scores> result = new LinkedHashMap<>();

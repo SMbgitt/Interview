@@ -96,7 +96,7 @@ public class AttemptController {
 
     @PostMapping("/assessment/attempts/{id}/ai")
     String process(@PathVariable long id, @RequestParam long item, @RequestParam UUID nonce, Principal principal) {
-        dialogue.process(accounts.accountId(principal.getName()), id, item, nonce);
+        dialogue.enqueue(accounts.accountId(principal.getName()), id, item, nonce);
         return "redirect:/assessment/attempts/" + id;
     }
 

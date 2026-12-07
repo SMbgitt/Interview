@@ -44,11 +44,23 @@ class OpenRouterClientTest {
         settings = new AiSettings(AiSettings.Mode.OPENROUTER,
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1"),
                 "deepseek/deepseek-chat-v3-0324", "openai/gpt-5.4-mini", Duration.ofSeconds(3), 0, 900, 12, 2, true);
-        client = new OpenRouterClient(RestClient.builder(), json, settings, "local-test-token");
+        client = OpenRouterClient.localTest(RestClient.builder(), json, settings);
         status = 200;
     }
 
     @AfterEach void stopStub() { server.stop(0); }
+
+    @Test
+    void productionRejectsLoopbackAndConfusingAuthorities() {
+        for (String endpoint : List.of(settings.baseUrl().toString(), "https://openrouter.ai.example.test/api/v1",
+                "https://openrouter.ai:444/api/v1", "https://client@openrouter.ai/api/v1",
+                "https://openrouter.ai/api/v1?redirect=1")) {
+            var alternative = new AiSettings(settings.mode(), URI.create(endpoint), settings.interviewerModel(),
+                    settings.evaluatorModel(), settings.timeout(), 0, 900, 12, 2, true);
+            assertThatThrownBy(() -> new OpenRouterClient(RestClient.builder(), json, alternative, "unused-fixture"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
 
     @Test
     void sendsIndependentRubricAsUserDataAndReadsValidatedScore() throws Exception {

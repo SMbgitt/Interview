@@ -25,5 +25,12 @@
             <a class="btn notebook-control mt-3" th:href="@{/plans/{id}(id=${entry.plan.id})}">Посмотреть план</a>
         </article>
     </section>
+    <section class="plan-list" th:if="${!demo.isEmpty()}">
+        <h2>Демонстрационная история</h2>
+        <article class="panel study-panel plan-card" th:each="entry : ${demo}">
+            <h3 th:text="${entry.plan.curriculum.direction}"></h3>
+            <a th:href="@{/plans/{id}(id=${entry.plan.id})}">Посмотреть историю</a>
+        </article>
+    </section>
 </main>
 </html>

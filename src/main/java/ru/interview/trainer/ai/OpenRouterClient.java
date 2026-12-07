@@ -2,6 +2,7 @@ package ru.interview.trainer.ai;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,7 @@ import java.util.Map;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -26,14 +28,25 @@ public class OpenRouterClient {
     private final AiSettings settings;
     private final URI endpoint;
 
+    @Autowired
     public OpenRouterClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings,
                             @Value("${OPENROUTER_API_KEY:}") String key) {
+        this(builder, json, settings, key, false);
+    }
+
+    static OpenRouterClient localTest(RestClient.Builder builder, ObjectMapper json, AiSettings settings) {
+        return new OpenRouterClient(builder, json, settings, "local-test-token", true);
+    }
+
+    private OpenRouterClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings, String key, boolean test) {
         if (key.isBlank()) throw new IllegalStateException("Для OPENROUTER требуется OPENROUTER_API_KEY");
         URI base = settings.baseUrl();
-        if (!"https".equalsIgnoreCase(base.getScheme())
-                && !("http".equalsIgnoreCase(base.getScheme()) && ("localhost".equals(base.getHost())
-                || "127.0.0.1".equals(base.getHost())))) {
-            throw new IllegalArgumentException("Адрес OpenRouter должен использовать HTTPS");
+        boolean official = "https".equalsIgnoreCase(base.getScheme()) && "openrouter.ai".equalsIgnoreCase(base.getHost())
+                && (base.getPort() == -1 || base.getPort() == 443);
+        boolean local = test && "http".equals(base.getScheme()) && "127.0.0.1".equals(base.getHost());
+        if ((!official && !local) || base.getUserInfo() != null || base.getRawQuery() != null
+                || base.getRawFragment() != null || !("/api/v1".equals(base.getRawPath()) || "/api/v1/".equals(base.getRawPath()))) {
+            throw new IllegalArgumentException("Разрешён только официальный адрес OpenRouter");
         }
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(settings.timeout()).followRedirects(HttpClient.Redirect.NEVER).build());
@@ -58,16 +71,26 @@ public class OpenRouterClient {
         request.put("messages", List.of(Map.of("role", "system", "content", instructions),
                 Map.of("role", "user", "content", data)));
         request.put("max_tokens", settings.maxOutputTokens());
-        request.put("provider", Map.of("require_parameters", true));
+        request.put("provider", Map.of("require_parameters", true, "max_price",
+                Map.of("prompt", AiLimits.MAX_PROMPT_PER_MILLION, "completion", AiLimits.MAX_COMPLETION_PER_MILLION)));
         if (schema != null) {
             request.put("response_format", Map.of("type", "json_schema", "json_schema",
                     Map.of("name", version.replace('-', '_'), "strict", true, "schema", schema)));
         }
         request.putAll(options);
+        String payload;
+        try {
+            payload = json.writeValueAsString(request);
+        } catch (JsonProcessingException failure) {
+            throw new AiFailure("INVALID_INPUT", false);
+        }
+        if (payload.getBytes(StandardCharsets.UTF_8).length > AiLimits.MAX_REQUEST_BYTES) {
+            throw new AiFailure("CONTEXT_LIMIT", false);
+        }
         JsonNode response;
         try {
             response = http.post().uri(endpoint).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                    .body(request).retrieve().body(JsonNode.class);
+                    .body(payload).retrieve().body(JsonNode.class);
         } catch (RestClientResponseException failure) {
             int status = failure.getStatusCode().value();
             String code = switch (status) {

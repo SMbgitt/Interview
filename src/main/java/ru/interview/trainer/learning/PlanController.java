@@ -33,8 +33,11 @@ public class PlanController {
     @GetMapping("/plans")
     String list(Principal principal, Model model) {
         var entries = plans.list(owner(principal));
-        model.addAttribute("active", entries.stream().filter(row -> !"COMPLETED".equals(row.plan().status())).toList());
-        model.addAttribute("completed", entries.stream().filter(row -> "COMPLETED".equals(row.plan().status())).toList());
+        model.addAttribute("active", entries.stream()
+                .filter(row -> !row.plan().demoHistory() && !"COMPLETED".equals(row.plan().status())).toList());
+        model.addAttribute("completed", entries.stream()
+                .filter(row -> !row.plan().demoHistory() && "COMPLETED".equals(row.plan().status())).toList());
+        model.addAttribute("demo", entries.stream().filter(row -> row.plan().demoHistory()).toList());
         return "learning/plans";
     }
 

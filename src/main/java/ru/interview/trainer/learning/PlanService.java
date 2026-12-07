@@ -56,6 +56,7 @@ public class PlanService {
     @Transactional
     public Plan authorize(long owner, long id, Test test, boolean lock) {
         var plan = require(owner, id, lock);
+        if (plan.demoHistory()) throw forbidden("Демонстрационная история доступна только для просмотра");
         if (test.directionId() != plan.directionId()) throw forbidden("Тест относится к другой программе");
         var rows = progress.calculate(plan.curriculum(), repository.statuses(id), java.util.Map.of());
         switch (test.type()) {
@@ -94,6 +95,7 @@ public class PlanService {
                              BigDecimal score, int threshold) {
         // A second attempt can finish in parallel. The plan lock makes progress updates monotonic.
         var plan = require(owner, planId, true);
+        if (plan.demoHistory()) return;
         if (test.directionId() != plan.directionId()) throw forbidden("Тест относится к другой программе");
         if (test.diagnostic() && "DIAGNOSTIC".equals(plan.status())) {
             if (diagnostic == null) throw new IllegalStateException("Нет зафиксированного результата диагностики");

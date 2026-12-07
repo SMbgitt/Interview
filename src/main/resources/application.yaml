@@ -1,3 +1,7 @@
+server:
+  tomcat:
+    max-http-form-post-size: 256KB
+
 spring:
   application:
     name: interview-trainer
@@ -32,3 +36,13 @@ interview:
     max-requests: ${AI_MAX_REQUESTS_PER_INTERVIEW:40}
     max-clarifications: ${AI_MAX_CLARIFICATIONS:2}
     interviewer-structured-outputs: ${AI_INTERVIEWER_STRUCTURED_OUTPUTS:false}
+  limits:
+    attempts-per-user: ${ATTEMPTS_PER_USER_10M:12}
+    attempts-per-app: ${ATTEMPTS_PER_APP_10M:120}
+    calls-per-user: ${AI_CALLS_PER_USER_10M:30}
+    calls-per-app: ${AI_CALLS_PER_APP_10M:150}
+    daily-user-usd: ${AI_DAILY_USER_USD:0.75}
+    daily-app-usd: ${AI_DAILY_APP_USD:3.00}
+    recovery-calls: ${AI_RECOVERY_CALLS:2}
+    workers: ${AI_WORKERS:3}
+    queue-size: ${AI_QUEUE_SIZE:12}
