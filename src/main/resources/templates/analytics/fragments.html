@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<nav th:fragment="navigation" class="analytics-nav" aria-label="Личный кабинет">
+    <a th:href="@{/account}">Личный кабинет</a><a th:href="@{/plans}">Мои планы</a>
+    <a th:href="@{/analytics}">Статистика</a><a th:href="@{/recommendations}">Рекомендации</a>
+    <a th:href="@{/assessment/attempts}">История</a>
+</nav>
+<form th:fragment="filters(route)" class="panel study-panel analytics-filters" method="get" th:action="@{__${route}__}">
+    <label>План<select class="form-select" name="plan">
+        <option value="">Все планы</option>
+        <option th:each="entry : ${entries}" th:value="${entry.plan.id}" th:selected="${filter.plan == entry.plan.id}"
+                th:text="${entry.plan.curriculum.direction + ' · ' + entry.plan.curriculum.qualification + ' · №' + entry.plan.id}"></option>
+    </select></label>
+    <label>Направление<select class="form-select" name="direction">
+        <option value="">Все направления</option>
+        <option th:each="choice : ${directions}" th:value="${choice.id}" th:selected="${filter.direction == choice.id}" th:text="${choice.name}"></option>
+    </select></label>
+    <label>Квалификация<select class="form-select" name="qualification"><option value="">Все квалификации</option>
+        <option th:each="name : ${qualifications}" th:value="${name}" th:selected="${filter.qualification == name}" th:text="${name}"></option>
+    </select></label>
+    <label>Глава<select class="form-select" name="chapter"><option value="">Все главы</option>
+        <option th:each="choice : ${chapters}" th:value="${choice.id}" th:selected="${filter.chapter == choice.id}" th:text="${choice.name}"></option>
+    </select></label>
+    <label>Тема<select class="form-select" name="topic"><option value="">Все темы</option>
+        <option th:each="choice : ${topicChoices}" th:value="${choice.id}" th:selected="${filter.topic == choice.id}" th:text="${choice.name}"></option>
+    </select></label>
+    <label>Вид проверки<select class="form-select" name="type"><option value="">Все виды</option>
+        <option th:each="kind : ${types}" th:value="${kind}" th:selected="${filter.type == kind}" th:text="${@checkLabels.label(kind)}"></option>
+    </select></label>
+    <label>С даты<input class="form-control" type="date" name="from" th:value="${filter.from}"></label>
+    <label>По дату<input class="form-control" type="date" name="to" th:value="${filter.to}"></label>
+    <th:block th:if="${route == '/assessment/attempts'}">
+        <label>Поиск по названию<input class="form-control" name="q" maxlength="100" th:value="${filter.q}"></label>
+        <label>Состояние<select class="form-select" name="status"><option value="">Все</option>
+            <option value="COMPLETED" th:selected="${filter.status == 'COMPLETED'}">Завершённые</option>
+            <option value="IN_PROGRESS" th:selected="${filter.status == 'IN_PROGRESS'}">Незавершённые</option>
+            <option value="ABANDONED" th:selected="${filter.status == 'ABANDONED'}">Прерванные</option>
+        </select></label>
+        <label>Сортировка<select class="form-select" name="sort">
+            <option value="">Сначала новые</option><option value="oldest" th:selected="${filter.sort == 'oldest'}">Сначала старые</option>
+            <option value="score" th:selected="${filter.sort == 'score'}">По результату</option>
+        </select></label>
+    </th:block>
+    <label th:if="${route == '/analytics'}" class="analytics-check"><input type="checkbox" name="demo" value="true"
+        th:checked="${filter.demo}"> Включить демонстрационные</label>
+    <div><button class="btn notebook-primary">Применить</button> <a th:href="@{__${route}__}">Сбросить</a></div>
+    <div th:if="${previous != null or next != null}" class="analytics-check">
+        <button th:if="${filter.offset() > 0}" class="btn notebook-control" name="page" th:value="${previous}">Назад</button>
+        <button th:if="${next != null}" class="btn notebook-control" name="page" th:value="${next}">Далее</button>
+    </div>
+</form>
+<article th:fragment="suggestion(row)" class="panel study-panel">
+    <p class="analytics-muted" th:text="${row.direction + ' / ' + row.chapter + ' / ' + row.name}"></p>
+    <h3 th:text="${row.question}"></h3>
+    <p th:text="${row.feedback}"></p>
+    <dl>
+        <th:block th:if="${!row.strengths.isEmpty()}"><dt>Сильные стороны</dt><dd th:text="${#strings.listJoin(row.strengths,'; ')}"></dd></th:block>
+        <th:block th:if="${!row.mistakes.isEmpty()}"><dt>Ошибки</dt><dd th:text="${#strings.listJoin(row.mistakes,'; ')}"></dd></th:block>
+        <th:block th:if="${!row.missing.isEmpty()}"><dt>Что изучить</dt><dd th:text="${#strings.listJoin(row.missing,'; ')}"></dd></th:block>
+        <th:block th:if="${!row.suggestions.isEmpty()}"><dt>Что повторить</dt><dd th:text="${#strings.listJoin(row.suggestions,'; ')}"></dd></th:block>
+    </dl>
+    <p th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm') + ' · ' + row.score + '% · ' + row.title}"></p>
+    <a th:href="@{/assessment/attempts/{id}/result(id=${row.attempt})}">Разбор попытки</a>
+    <a class="ms-3" th:href="@{/catalog/topics/{id}(id=${row.topic})}">Материалы темы</a>
+</article>
+</html>

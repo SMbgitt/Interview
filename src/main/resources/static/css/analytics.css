@@ -1,0 +1,19 @@
+.analytics-nav, .analytics-grid, .analytics-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    align-items: start;
+    gap: .75rem;
+    margin-block: 1rem;
+}
+.analytics-nav { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.analytics-filters label { display: grid; gap: .3rem; }
+.analytics-filters .analytics-check { display: block; grid-column: 1 / -1; }
+.analytics-grid [aria-current] { outline: 2px solid currentColor; outline-offset: -4px; }
+.analytics-scroll, .analytics-chart { overflow-x: auto; width: 100%; }
+.analytics-lines { white-space: pre-line; }
+.analytics-chart canvas { display: block; width: 100%; height: 14rem; }
+.analytics-muted { font-weight: 600; }
+.analytics-metrics > div { display: grid; gap: .3rem; }
+.analytics-series { margin-block: .6rem; padding-left: .5rem; border-left: 1px solid currentColor; }
+.study-page .table { --bs-table-bg: transparent; --bs-table-color: inherit; --bs-table-border-color: currentColor; }
+.study-page meter { width: 4.5rem; vertical-align: middle; }

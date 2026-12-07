@@ -4,6 +4,7 @@
     <a class="back-link" th:href="@{/plans}">← Мои планы</a>
     <span class="level-pill" th:text="${plan.curriculum.qualification}"></span>
     <h1 th:text="${plan.curriculum.direction}"></h1>
+    <a th:href="@{/reviews/USER_PLAN/{id}(id=${plan.id})}">Отзыв о плане</a>
     <section class="panel study-panel" th:if="${plan.demoHistory}">
         <h2>Демонстрационная история</h2>
         <p>План содержит результаты MOCK и доступен только для просмотра.</p>

@@ -88,6 +88,50 @@ class PlanRepository {
         }, id);
     }
 
+    Map<Long, Map<Long, Status>> statusesForOwner(long owner) {
+        return jdbc.query("""
+                SELECT s.user_plan_id,s.topic_id,s.status FROM user_topic_progress s
+                JOIN user_plans p ON p.id=s.user_plan_id WHERE p.user_id=? AND p.curriculum IS NOT NULL
+                """, rows -> {
+            Map<Long, Map<Long, Status>> result = new LinkedHashMap<>();
+            while (rows.next()) result.computeIfAbsent(rows.getLong(1),key -> new LinkedHashMap<>())
+                    .put(rows.getLong(2),Status.valueOf(rows.getString(3)));
+            return result;
+        },owner);
+    }
+
+    Map<Long, BigDecimal> finalScoresForOwner(long owner) {
+        return jdbc.query("""
+                SELECT p.id,t.final_score FROM user_plans p JOIN user_tests t ON t.id=p.final_attempt_id
+                WHERE p.user_id=?
+                """, rows -> {
+            Map<Long, BigDecimal> result = new LinkedHashMap<>();
+            while (rows.next()) result.put(rows.getLong(1),rows.getBigDecimal(2));
+            return result;
+        },owner);
+    }
+
+    Map<Long, Map<Long, PlanProgress.Scores>> scoresForOwner(long owner) {
+        return jdbc.query("""
+                SELECT DISTINCT ON (user_plan_id,topic) user_plan_id,topic,final_score,
+                    max(final_score) OVER (PARTITION BY user_plan_id,topic) best
+                FROM (
+                    SELECT user_plan_id,(attempt_context->'test'->>'targetId')::bigint topic,
+                        final_score,completed_at,id
+                    FROM user_tests WHERE user_id=? AND user_plan_id IS NOT NULL AND status='COMPLETED'
+                      AND attempt_context->'test'->>'type'='TOPIC_INTERVIEW'
+                      AND coalesce(ai_mode,'OPENROUTER') NOT IN ('MOCK','MIXED')
+                      AND NOT EXISTS (SELECT 1 FROM interview_ai_calls c
+                                      WHERE c.user_test_id=user_tests.id AND c.mode='MOCK')
+                ) historical ORDER BY user_plan_id,topic,completed_at DESC,id DESC
+                """, rows -> {
+            Map<Long, Map<Long, PlanProgress.Scores>> result = new LinkedHashMap<>();
+            while (rows.next()) result.computeIfAbsent(rows.getLong(1),key -> new LinkedHashMap<>())
+                    .put(rows.getLong(2),new PlanProgress.Scores(rows.getBigDecimal(4),rows.getBigDecimal(3)));
+            return result;
+        },owner);
+    }
+
     Map<Long, PlanProgress.Scores> scores(long id) {
         return jdbc.query("""
                 SELECT DISTINCT ON (topic) topic, final_score, max(final_score) OVER (PARTITION BY topic) AS best
@@ -113,11 +157,18 @@ class PlanRepository {
                 """, id, topic);
     }
 
-    void masterTopic(long id, long topic, Status status) {
-        jdbc.update("""
+    void masterTopic(long id, long topic, Status status, long attempt, int levels) {
+        int changed = jdbc.update("""
                 UPDATE user_topic_progress SET status=?,updated_at=now()
                 WHERE user_plan_id=? AND topic_id=? AND status NOT IN ('COMPLETED','DIAGNOSTIC_PASSED')
                 """, status.name(), id, topic);
+        if (changed == 1) {
+            jdbc.update("""
+                    INSERT INTO plan_progress_events
+                        (user_plan_id,topic_id,user_test_id,event_type,earned_levels,occurred_at)
+                    SELECT ?,?,id,?,?,completed_at FROM user_tests WHERE id=?
+                    """, id, topic, status.name(), levels, attempt);
+        }
     }
 
     void activate(long id, int initial) {

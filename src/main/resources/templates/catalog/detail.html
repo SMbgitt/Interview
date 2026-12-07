@@ -24,6 +24,7 @@
         </section>
 
         <section id="reviews">
+            <a th:if="${viewer != null}" th:href="@{/reviews/{type}/{id}(type=${reviewType},id=${reviewTargetId})}">Мои отзывы</a>
             <h2>Отзывы</h2>
             <div class="panel review-panel">
                 <p class="alert alert-success" role="status" th:if="${notice != null}" th:text="${notice}"></p>

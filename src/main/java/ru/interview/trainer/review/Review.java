@@ -74,4 +74,9 @@ public class Review {
         return createdAt;
     }
 
+    void edit(String text, int rating) {
+        comment = text;
+        rate = rating;
+    }
+
 }

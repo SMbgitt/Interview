@@ -66,13 +66,6 @@ public class AttemptController {
         }
     }
 
-    @GetMapping("/assessment/attempts")
-    String history(@RequestParam(required = false) Long plan, Principal principal, Model model) {
-        model.addAttribute("attempts", attempts.history(accounts.accountId(principal.getName()), plan));
-        model.addAttribute("planId", plan);
-        return "assessment/history";
-    }
-
     @GetMapping("/assessment/attempts/{id}")
     String attempt(@PathVariable long id, Principal principal, Model model) {
         long owner = accounts.accountId(principal.getName());

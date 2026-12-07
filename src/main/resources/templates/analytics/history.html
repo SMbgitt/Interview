@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Мои попытки', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <nav th:replace="~{analytics/fragments :: navigation}"></nav>
+    <h1>Мои попытки</h1>
+    <a th:if="${filter.plan != null}" th:href="@{/plans/{id}(id=${filter.plan})}">← К плану</a>
+    <form th:replace="~{analytics/fragments :: filters('/assessment/attempts')}"></form>
+    <p th:if="${rows.isEmpty()}">Попыток по выбранным условиям нет. <a th:href="@{/catalog}">Открыть каталог</a></p>
+    <form th:unless="${rows.isEmpty()}" method="get" th:action="@{/assessment/compare}">
+        <div class="analytics-grid">
+            <article th:each="row : ${rows}" class="panel study-panel">
+                <h2 th:text="${row.title}"></h2>
+                <p th:text="${@checkLabels.label(row.type) + ' · ' + #temporals.format(row.date,'dd.MM.yyyy HH:mm')}"></p>
+                <p th:if="${row.demo}" class="level-pill">Демонстрационная или смешанная оценка</p>
+                <p th:if="${row.score != null}" th:text="${'Результат: ' + row.score + '%'}"></p>
+                <p th:if="${row.models != null}" th:text="${row.models}"></p>
+                <a class="btn notebook-control" th:href="@{/assessment/attempts/{id}(id=${row.id})}"
+                   th:text="${row.status == 'COMPLETED' ? 'Посмотреть результат' : (row.status == 'IN_PROGRESS' ? 'Продолжить' : 'Открыть')}"></a>
+            </article>
+        </div>
+        <fieldset class="panel study-panel" th:if="${rows.?[score != null].size() >= 2}">
+            <legend>Сравнить завершённые попытки на этой странице</legend>
+            <div class="analytics-filters">
+                <label>Первая попытка<select class="form-select" name="first" required><option value="">Выберите</option>
+                    <option th:each="row : ${rows}" th:if="${row.score != null}" th:value="${row.id}"
+                            th:text="${row.title + ' · ' + row.score + '% · №' + row.id}"></option>
+                </select></label>
+                <label>Вторая попытка<select class="form-select" name="second" required><option value="">Выберите</option>
+                    <option th:each="row : ${rows}" th:if="${row.score != null}" th:value="${row.id}"
+                            th:text="${row.title + ' · ' + row.score + '% · №' + row.id}"></option>
+                </select></label>
+                <div><button class="btn notebook-primary">Сравнить</button></div>
+            </div>
+        </fieldset>
+    </form>
+</main></html>

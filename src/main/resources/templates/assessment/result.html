@@ -6,6 +6,8 @@
        th:href="@{/plans/{id}(id=${result.attempt.planId})}">К плану →</a>
     <h1>Результат</h1>
     <p th:text="${context.test.title}"></p>
+    <p th:text="${'Версия расчёта: ' + result.attempt.version}"></p>
+    <a th:href="@{/reviews/TEST/{id}(id=${context.test.id})}">Отзыв о проверке</a>
     <p class="level-pill" th:if="${result.feedback.?[ai != null and ai.mode == 'MOCK'].size() > 0}">
         Результат содержит демонстрационные оценки MOCK
     </p>

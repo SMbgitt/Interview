@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Сравнение попыток', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <nav th:replace="~{analytics/fragments :: navigation}"></nav>
+    <h1>Сравнение попыток</h1>
+    <p th:unless="${comparison.comparable}">Условия проверок различаются. Сравнение баллов ограничено набором вопросов, типом проверки, программой и версией оценивания.</p>
+    <p th:text="${'Изменение результата: ' + comparison.difference + ' п. п.'}"></p>
+    <p>На результат могут влиять сложность вопросов и вариативность оценщика.</p>
+    <dl th:if="${!comparison.newErrors.isEmpty() or !comparison.previousOnly.isEmpty()}" class="panel study-panel">
+        <dt>Отмечено только во второй попытке</dt>
+        <dd th:text="${comparison.newErrors.isEmpty() ? 'Нет записей' : #strings.listJoin(comparison.newErrors,'; ')}"></dd>
+        <dt>Отмечено только в первой попытке</dt>
+        <dd th:text="${comparison.previousOnly.isEmpty() ? 'Нет записей' : #strings.listJoin(comparison.previousOnly,'; ')}"></dd>
+    </dl>
+    <div class="analytics-grid">
+        <article class="panel study-panel" th:each="row : ${ {comparison.first,comparison.second} }">
+            <h2 th:text="${row.title}"></h2>
+            <p th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm') + ' · ' + row.score + '%'}"></p>
+            <p th:text="${@checkLabels.label(row.type) + ' · ' + row.version}"></p>
+            <p th:if="${row.demo}">Демонстрационная или смешанная оценка</p>
+            <p th:if="${row.models != null}" th:text="${row.models}"></p>
+            <p th:if="${row.correctness != null}" th:text="${'Правильность ' + row.correctness + '% · глубина ' + row.depth + '% · открытых ответов ' + row.openCount}"></p>
+            <h3>Темы</h3><p th:text="${row.topics ?: 'Данные отсутствуют'}"></p>
+            <h3>Ошибки в открытых ответах</h3><p class="analytics-lines" th:text="${row.errors ?: 'Данных об ошибках нет'}"></p>
+            <a th:href="@{/assessment/attempts/{id}/result(id=${row.id})}">Разбор попытки</a>
+        </article>
+    </div>
+</main></html>

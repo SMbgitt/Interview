@@ -43,7 +43,13 @@ public class PlanService {
     public Summary find(long owner, long id) { return summarize(require(owner, id, false)); }
 
     public List<Summary> list(long owner) {
-        return repository.list(owner).stream().map(this::summarize).toList();
+        var statuses = repository.statusesForOwner(owner);
+        var finals = repository.finalScoresForOwner(owner);
+        var scores = repository.scoresForOwner(owner);
+        return repository.list(owner).stream().map(plan -> new Summary(plan,
+                progress.calculate(plan.curriculum(),statuses.getOrDefault(plan.id(),java.util.Map.of()),
+                        scores.getOrDefault(plan.id(),java.util.Map.of())),
+                finals.get(plan.id()))).toList();
     }
 
     private Summary summarize(Plan plan) {
@@ -104,7 +110,7 @@ public class PlanService {
             int initial = 0;
             for (Topic topic : plan.curriculum().topics()) {
                 if (passed.contains(topic.id())) {
-                    repository.masterTopic(planId, topic.id(), Status.DIAGNOSTIC_PASSED);
+                    repository.masterTopic(planId, topic.id(), Status.DIAGNOSTIC_PASSED, attempt, topic.levels());
                     initial += topic.levels();
                 }
             }
@@ -112,7 +118,9 @@ public class PlanService {
             repository.activate(planId, initial);
         } else if ("ACTIVE".equals(plan.status()) && score.compareTo(BigDecimal.valueOf(threshold)) >= 0) {
             if ("TOPIC_INTERVIEW".equals(test.type())) {
-                repository.masterTopic(planId, test.targetId(), Status.COMPLETED);
+                var topic = plan.curriculum().topics().stream().filter(row -> row.id() == test.targetId())
+                        .findFirst().orElseThrow();
+                repository.masterTopic(planId, topic.id(), Status.COMPLETED, attempt, topic.levels());
             } else if ("FINAL".equals(test.type())
                     && progress.calculate(plan.curriculum(), repository.statuses(planId), java.util.Map.of()).allMastered()) {
                 repository.complete(planId, attempt);

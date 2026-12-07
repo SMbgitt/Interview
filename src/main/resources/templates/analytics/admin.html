@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Административная статистика', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <h1>Административная статистика</h1>
+    <div class="analytics-grid">
+        <p th:text="${'Пользователи: ' + totals.users}"></p>
+        <p th:text="${'Активные планы с диагностикой: ' + totals.active}"></p>
+        <p th:text="${'Завершённые планы: ' + totals.completed}"></p>
+        <p th:text="${'Отзывы: ' + totals.reviews}"></p>
+    </div>
+    <h2>Квоты приложения</h2>
+    <p th:text="${'За 10 минут: попытки ' + totals.starts + ' / ' + limits.attemptsPerApp + ', вызовы ' + usage.calls + ' / ' + limits.callsPerApp}"></p>
+    <p th:text="${'Учёт бюджета за 24 часа: $' + usage.spend + ' / $' + limits.dailyAppUsd}"></p>
+    <p th:text="${'Лимиты на пользователя: ' + limits.attemptsPerUser + ' попыток, ' + limits.callsPerUser + ' вызовов за 10 минут и $' + limits.dailyUserUsd + ' за 24 часа'}"></p>
+    <details open><summary>Использование программ</summary><div class="analytics-scroll"><table class="table">
+        <thead><tr><th>Направление</th><th>Квалификация</th><th>Планы</th><th>Кандидаты</th></tr></thead>
+        <tbody><tr th:each="row : ${programs}"><td th:text="${row.name}"></td><td th:text="${row.qualification}"></td>
+            <td th:text="${row.plans}"></td><td th:text="${row.candidates}"></td></tr></tbody>
+    </table></div></details>
+    <details open><summary>Попытки и собеседования</summary><div class="analytics-scroll"><table class="table">
+        <thead><tr><th>Направление</th><th>Вид проверки</th><th>Всего</th><th>Завершено</th><th>В процессе</th></tr></thead>
+        <tbody><tr th:each="row : ${attempts}"><td th:text="${row.direction ?: 'Без снимка'}"></td><td th:text="${@checkLabels.label(row.kind)}"></td>
+            <td th:text="${row.total}"></td><td th:text="${row.completed}"></td><td th:text="${row.running}"></td></tr></tbody>
+    </table></div></details>
+    <details open><summary>Журнал ИИ</summary><div class="analytics-scroll"><table class="table">
+        <thead><tr><th>Режим</th><th>Модель</th><th>Вызовы</th><th>Успехи</th><th>Ошибки</th><th>Входные токены</th>
+            <th>Выходные токены</th><th>Известная стоимость</th><th>Без данных о цене</th><th>Сумма первоначальных резервов</th></tr></thead>
+        <tbody><tr th:each="row : ${models}"><td th:text="${row.mode}"></td><td th:text="${row.model}"></td>
+            <td th:text="${row.total}"></td><td th:text="${row.success}"></td><td th:text="${row.failed}"></td><td th:text="${row.input ?: '—'}"></td>
+            <td th:text="${row.output ?: '—'}"></td><td th:text="${row.known == null ? '—' : '$' + row.known}"></td>
+            <td th:text="${row.unknown}"></td><td th:text="${'$' + row.reserved}"></td></tr></tbody>
+    </table></div></details>
+    <details><summary>Причины ошибок</summary><div class="analytics-scroll"><table class="table">
+        <thead><tr><th>Режим</th><th>Код</th><th>Количество</th></tr></thead>
+        <tbody><tr th:each="row : ${errors}"><td th:text="${row.mode}"></td><td th:text="${row.error_code ?: 'Не указан'}"></td>
+            <td th:text="${row.total}"></td></tr></tbody>
+    </table></div></details>
+</main></html>

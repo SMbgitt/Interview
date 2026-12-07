@@ -8,8 +8,10 @@
     <link rel="stylesheet" th:href="@{/css/app.css}">
     <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/catalog-home.css}">
     <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/assessment.css}">
+    <link rel="stylesheet" th:href="@{/css/analytics.css}">
     <script th:if="${notebookPage}" th:src="@{/js/catalog-theme.js}"></script>
     <script defer th:src="@{/js/app.js}"></script>
+    <script defer th:src="@{/js/analytics.js}"></script>
 </head>
 <body th:classappend="${notebookPage} ? 'notebook' : ''">
 <a class="visually-hidden-focusable skip-link" href="#main">К содержанию</a>
@@ -21,6 +23,8 @@
             <a th:if="${administrator and !notebookPage}" th:href="@{/admin}">Администрирование</a>
             <a th:if="${viewer != null and notebookPage}" th:href="@{/assessment/attempts}">Мои попытки</a>
             <a th:if="${viewer != null and notebookPage}" th:href="@{/plans}">Мои планы</a>
+            <a th:if="${viewer != null and notebookPage}" th:href="@{/account}">Личный кабинет</a>
+            <a th:if="${administrator and !notebookPage}" th:href="@{/admin/analytics}">Статистика</a>
         </div>
         <div class="nav-account">
             <a th:if="${viewer == null}" th:href="@{/login}">Войти</a>
@@ -43,6 +47,7 @@
                     <a th:href="${catalogHome == true} ? '#catalog-search' : @{/catalog#catalog-search}">Поиск по каталогу</a>
                     <a th:if="${viewer != null}" th:href="@{/assessment/attempts}">Мои попытки</a>
                     <a th:if="${viewer != null}" th:href="@{/plans}">Мои планы</a>
+                    <a th:if="${viewer != null}" th:href="@{/account}">Личный кабинет</a>
                     <a th:if="${viewer == null}" th:href="@{/login}">Войти в аккаунт</a>
                     <a th:if="${viewer == null}" th:href="@{/register}">Создать аккаунт</a>
                     <a th:if="${administrator}" th:href="@{/admin}">Администрирование</a>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Рекомендации', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <nav th:replace="~{analytics/fragments :: navigation}"></nav>
+    <h1>Рекомендации</h1>
+    <p>Замечания и советы из завершённых проверок с реальным оценщиком, начиная с последних.</p>
+    <form th:replace="~{analytics/fragments :: filters('/recommendations')}"></form>
+    <p th:if="${rows.isEmpty()}">За выбранный период рекомендаций нет.</p>
+    <section th:each="group : ${groups}">
+        <h2 th:text="${group.key}"></h2>
+        <div th:each="row : ${group.value}"><article th:replace="~{analytics/fragments :: suggestion(${row})}"></article></div>
+    </section>
+</main></html>

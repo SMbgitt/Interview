@@ -21,6 +21,8 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain webSecurity(HttpSecurity http) throws Exception {
         return http
+                .addFilterAfter(new AccountRateFilter(java.time.Clock.systemUTC()),
+                        org.springframework.security.web.csrf.CsrfFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; img-src 'self' data:; object-src 'none'; "
                                 + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'")))

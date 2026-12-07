@@ -823,6 +823,8 @@ class StageTwoIntegrationTest {
         long mockAttempt = finishPlanTest(owner, plan, mock, true);
         mvc.perform(get("/assessment/attempts/{id}/result", mockAttempt).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Сильная сторона")));
+        mvc.perform(get("/analytics").with(user(candidate)).param("plan",""+plan).param("type","MOCK"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("100.00%")));
         assertThat(plans.find(owner, plan).progress().current()).isEqualTo(20);
         assertThat(plans.find(owner, plan).plan().status()).isEqualTo("ACTIVE");
         var openTest = planTest(topics.get(1), "TOPIC", "TOPIC_INTERVIEW");
@@ -849,6 +851,8 @@ class StageTwoIntegrationTest {
         assertThat(repeated.progress().current()).isEqualTo(30);
         assertThat(repeated.progress().topics().get(1).best()).isEqualByComparingTo("100.00");
         assertThat(repeated.progress().topics().get(1).latest()).isEqualByComparingTo("0.00");
+        assertThat(id("SELECT count(*) FROM plan_progress_events WHERE user_plan_id=? AND topic_id=?",
+                plan,topics.get(1))).isEqualTo(1);
 
         finishPlanTest(owner, plan, thematic.get(3), true);
         assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
@@ -866,9 +870,11 @@ class StageTwoIntegrationTest {
         assertThat(complete.plan().completedAt()).isNotNull();
         assertThat(complete.plan().initialLevel()).isEqualTo(20);
         assertThat(complete.progress().current()).isEqualTo(50);
+        assertThat(id("SELECT sum(earned_levels) FROM plan_progress_events WHERE user_plan_id=?",plan)).isEqualTo(50);
         assertThat(attempts.result(owner, succeeded).topics()).hasSize(5);
         jdbc.update("UPDATE topics SET level_amount=75 WHERE id=?", topics.getLast());
         assertThat(plans.find(owner, plan)).isEqualTo(complete);
+        assertThat(id("SELECT sum(earned_levels) FROM plan_progress_events WHERE user_plan_id=?",plan)).isEqualTo(50);
         mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Подготовка завершена")));
         mvc.perform(get("/plans").with(user(candidate))).andExpect(status().isOk())
@@ -878,6 +884,123 @@ class StageTwoIntegrationTest {
     private long planDirection() {
         return id("INSERT INTO directions (name,level_id) VALUES (?,(SELECT min(id) FROM levels)) RETURNING id",
                 "План " + unique());
+    }
+
+    @Test
+    void personalAnalyticsUsesOwnedCompletedEvidenceAndEscapesSavedRecommendations() throws Exception {
+        String candidate = "cabinet_" + unique();
+        String stranger = "foreign_" + unique();
+        register(candidate);
+        register(stranger);
+        long owner = id("SELECT id FROM users WHERE username=?",candidate);
+        mvc.perform(get("/account").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Подготовка ещё не началась")));
+        mvc.perform(get("/analytics").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("завершённых проверок нет")));
+        mvc.perform(get("/admin/analytics").with(user(candidate))).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/analytics").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+
+        long direction = planDirection();
+        long chapter = id("INSERT INTO chapters(direction_id,name,sort_order) VALUES (?,'Статистика',1) RETURNING id",direction);
+        long topic = id("INSERT INTO topics(chapter_id,name,level_amount,sort_order) VALUES (?,'Аналитика',10,1) RETURNING id",chapter);
+        long test = planTest(direction,"DIRECTION","PRACTICE");
+        closedQuestion(test,topic,1);
+        long passed = attempts.start(owner,test,UUID.randomUUID());
+        long failed = attempts.start(owner,test,UUID.randomUUID());
+        attempts.start(owner,test,UUID.randomUUID());
+        var correct = jdbc.queryForList("SELECT id FROM question_answers WHERE is_correct AND question_id=(SELECT id FROM questions WHERE test_id=?)",Long.class,test);
+        var wrong = jdbc.queryForList("SELECT id FROM question_answers WHERE NOT is_correct AND question_id=(SELECT id FROM questions WHERE test_id=?)",Long.class,test);
+        attempts.answer(owner,passed,attempts.view(owner,passed).question().id(),correct,null);
+        attempts.answer(owner,failed,attempts.view(owner,failed).question().id(),wrong,null);
+        attempts.finish(owner,passed);
+        attempts.finish(owner,failed);
+        mvc.perform(get("/analytics").param("direction",""+direction).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("50.00%")))
+                .andExpect(content().string(containsString("Оценённых открытых ответов пока нет")));
+        mvc.perform(get("/assessment/attempts").param("status","IN_PROGRESS").with(user(candidate)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Продолжить")));
+        mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(candidate)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("-100.00 п. п.")));
+        mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(stranger)))
+                .andExpect(status().isNotFound());
+        long plan = plans.start(owner,direction);
+        for (String page : List.of("/account","/analytics","/recommendations","/assessment/attempts")) {
+            mvc.perform(get(page).param("plan",""+plan).with(user(stranger))).andExpect(status().isNotFound());
+        }
+        plans.start(owner,demoDirection());
+        mvc.perform(get("/account").param("plan",""+plan).with(user(candidate)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Целевой уровень")));
+
+        long openTest = planTest(direction,"DIRECTION","PRACTICE");
+        jdbc.update("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id,reference_answer,evaluation_criteria)
+                VALUES ('Вопрос оценки',?,?,2,(SELECT id FROM question_types WHERE question_type='OPEN'),'Закрытый эталон','Критерии')
+                """,openTest,topic);
+        long evaluated = attempts.start(owner,openTest,UUID.randomUUID());
+        long item = attempts.view(owner,evaluated).question().id();
+        attempts.answer(owner,evaluated,item,List.of(),"Ответ");
+        jdbc.update("UPDATE user_tests SET ai_mode='OPENROUTER' WHERE id=?",evaluated);
+        jdbc.update("""
+                UPDATE session_answers SET score=68,score_percentage=80,depth_percentage=50,evaluated_at=now(),
+                  evaluation_detail='{"mode":"OPENROUTER","model":"offline-fixture","evaluation":{"feedback":"<script>judge</script>",
+                    "strengths":["Сильная сторона"],"mistakes":["Ошибка"],"missingConcepts":[],"recommendations":["Совет"]}}'::jsonb
+                WHERE id=?
+                """,item);
+        attempts.finish(owner,evaluated);
+        jdbc.update("""
+                INSERT INTO interview_ai_calls(id,user_test_id,session_answer_id,operation,mode,model,prompt_version,
+                                               status,expires_at,finished_at,cost,reserved_cost)
+                VALUES (gen_random_uuid(),?,?,'EVALUATE','OPENROUTER','analytics-fixture','v1','DONE',now(),now(),0.012345,0.06),
+                       (gen_random_uuid(),?,?,'EVALUATE','OPENROUTER','analytics-fixture','v1','ERROR',now(),now(),null,0.06)
+                """, evaluated,item,evaluated,item);
+        mvc.perform(get("/admin/analytics").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("$0.012345")))
+                .andExpect(content().string(containsString("Без данных о цене")));
+        mvc.perform(get("/recommendations").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("&lt;script&gt;judge&lt;/script&gt;")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Закрытый эталон"))));
+        mvc.perform(get("/recommendations").with(user(stranger))).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("judge"))));
+        mvc.perform(get("/analytics").param("topic",""+topic).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("56.00%")));
+        jdbc.update("UPDATE user_tests SET ai_mode='MIXED' WHERE id=?",evaluated);
+        mvc.perform(get("/analytics").param("topic",""+topic).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("50.00%")));
+        assertThat(id("SELECT count(*) FROM interview_ai_calls WHERE user_test_id=?",evaluated)).isEqualTo(2);
+    }
+
+    @Test
+    void reviewsSupportAllTargetsWithOwnerScopedEditingAndDeletion() throws Exception {
+        String candidate = "reviews_" + unique();
+        String stranger = "other_" + unique();
+        register(candidate);
+        register(stranger);
+        long owner = id("SELECT id FROM users WHERE username=?",candidate);
+        long direction = demoDirection();
+        long chapter = id("SELECT min(id) FROM chapters WHERE direction_id=?",direction);
+        long topic = id("SELECT min(id) FROM topics WHERE chapter_id=?",chapter);
+        long test = id("SELECT min(id) FROM tests WHERE target_direction_id=?",direction);
+        long plan = plans.start(owner,direction);
+        var targets = java.util.Map.of("DIRECTION",direction,"CHAPTER",chapter,"TOPIC",topic,"TEST",test,"USER_PLAN",plan);
+        for (var target : targets.entrySet()) {
+            String url = "/reviews/" + target.getKey() + "/" + target.getValue();
+            mvc.perform(post(url).with(user(candidate)).with(csrf())
+                    .param("rate","4").param("comment","<script>review</script>")).andExpect(status().is3xxRedirection());
+            long review = id("SELECT id FROM user_review WHERE user_id=? AND target_type=? AND target_id=?",
+                    owner,target.getKey(),target.getValue());
+            mvc.perform(get(url).with(user(candidate))).andExpect(status().isOk())
+                    .andExpect(content().string(containsString("&lt;script&gt;review&lt;/script&gt;")));
+            mvc.perform(post(url + "/" + review + "/edit").with(user(stranger)).with(csrf())
+                    .param("rate","2").param("comment","Чужой отзыв")).andExpect(status().isNotFound());
+            mvc.perform(post(url + "/" + review + "/edit").with(user(candidate))
+                    .param("rate","2").param("comment","Без CSRF")).andExpect(status().isForbidden());
+            mvc.perform(post(url + "/" + review + "/edit").with(user(candidate)).with(csrf())
+                    .param("rate","5").param("comment","Исправленный отзыв")).andExpect(status().is3xxRedirection());
+            mvc.perform(post(url + "/" + review + "/delete").with(user(candidate)).with(csrf()))
+                    .andExpect(status().is3xxRedirection());
+        }
+        mvc.perform(get("/reviews/USER_PLAN/" + plan).with(user(stranger))).andExpect(status().isNotFound());
+        assertThat(id("SELECT count(*) FROM user_review WHERE user_id=?",owner)).isZero();
     }
 
     private long planTest(long target, String targetType, String mode) {

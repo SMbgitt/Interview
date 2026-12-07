@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Статистика подготовки', ~{::main})}">
+<main id="main" class="container main-area study-page">
+    <nav th:replace="~{analytics/fragments :: navigation}"></nav>
+    <h1>Статистика подготовки</h1>
+    <p>Результаты проверок и мотивационный прогресс по программе.</p>
+    <form th:replace="~{analytics/fragments :: filters('/analytics')}"></form>
+    <p th:if="${filter.demo}">Включены демонстрационные и смешанные оценки. Они отдельно отмечены в таблицах.</p>
+    <div class="study-metrics panel study-panel analytics-metrics">
+        <div><span>Завершённые попытки</span><strong th:text="${summary.count}"></strong></div>
+        <div><span>Средний результат попыток</span><strong th:text="${summary.average == null ? '—' : summary.average + '%'}"></strong></div>
+        <div><span>Лучший результат</span><strong th:text="${summary.best == null ? '—' : summary.best + '%'}"></strong></div>
+    </div>
+    <p th:if="${series.isEmpty()}">По выбранным условиям завершённых проверок нет.</p>
+    <p th:if="${series.size() == 1}">Одной попытки недостаточно для оценки динамики.</p>
+    <p th:if="${series.size() == 100}">На графиках показано до 100 попыток. Для детализации используйте фильтры.</p>
+    <details open th:unless="${series.isEmpty()}" class="panel study-panel">
+        <summary>Итоговый результат по видам проверок</summary>
+        <details th:each="group : ${scoreSeries}" class="analytics-series"
+                 th:open="${scoreSeries.size() == 1 or group.key == 'TOPIC_INTERVIEW'}">
+            <summary th:text="${@checkLabels.label(group.key)}"></summary>
+            <div class="analytics-chart" data-chart="Процент · попытки по дате" data-max="100">
+                <table class="table"><thead><tr><th>Дата</th><th>Итог, %</th><th>Источник</th></tr></thead>
+                    <tbody><tr th:each="row : ${group.value}" th:attr="data-time=${row.date},data-source=${row.demo ? 'demo' : 'real'}">
+                        <td th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm')}"></td><td data-point th:text="${row.score}"></td>
+                        <td th:text="${row.demo ? 'Демонстрационная' : (row.models ?: 'Закрытые вопросы')}"></td>
+                    </tr></tbody></table>
+            </div>
+        </details>
+    </details>
+    <details class="panel study-panel" th:each="metric : ${ {'Правильность','Глубина'} }">
+        <summary th:text="${metric + ' открытых ответов'}"></summary>
+        <p th:if="${openSeries.isEmpty()}">Оценённых открытых ответов пока нет.</p>
+        <div th:each="group : ${openSeries}">
+            <h3 th:text="${@checkLabels.label(group.key)}"></h3>
+            <div class="analytics-chart" data-chart="Процент · открытые ответы по дате" data-max="100">
+                <table class="table"><thead><tr><th>Дата</th><th th:text="${metric + ', %'}"></th><th>Ответов</th><th>Источник</th></tr></thead>
+                    <tbody><tr th:each="row : ${group.value}" th:attr="data-time=${row.date},data-source=${row.demo ? 'demo' : 'real'}">
+                        <td th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm')}"></td>
+                        <td data-point th:text="${metric == 'Правильность' ? row.correctness : row.depth}"></td>
+                        <td th:text="${row.openCount}"></td><td th:text="${row.demo ? 'Демонстрационная' : 'Реальная'}"></td>
+                    </tr></tbody></table>
+            </div>
+        </div>
+    </details>
+    <details open class="panel study-panel">
+        <summary>Освоенность и результаты по темам</summary>
+        <p th:if="${selected == null}">Выберите план для отображения мотивационных уровней и освоенности тем.</p>
+        <p th:if="${topics.isEmpty()}">Недостаточно данных о результатах тем.</p>
+        <div th:if="${selected != null}" class="analytics-grid">
+            <article th:each="row : ${selected.progress.topics}" th:if="${filter.topic == null or filter.topic == row.topic.id}">
+                <h3 th:text="${row.topic.name}"></h3>
+                <p th:text="${row.status.mastered() ? (row.status.name() == 'DIAGNOSTIC_PASSED' ? 'Освоена на диагностике' : 'Освоена') : 'Не подтверждена'}"></p>
+                <meter min="0" th:max="${row.topic.levels}" th:value="${row.status.mastered() ? row.topic.levels : 0}"></meter>
+                <p th:text="${(row.status.mastered() ? row.topic.levels : 0) + ' из ' + row.topic.levels + ' мотивационных уровней'}"></p>
+            </article>
+        </div>
+        <div class="analytics-scroll" tabindex="0" role="region" aria-label="Таблица сравнения результатов по темам"
+             th:unless="${topics.isEmpty()}"><table class="table">
+            <thead><tr><th>Тема</th><th>Лучший</th><th>Последний</th><th>Изменение</th><th>Проверок</th><th>Последняя проверка</th><th>Ориентир</th></tr></thead>
+            <tbody><tr th:each="topic : ${topics}">
+                <th scope="row" th:text="${topic.name}"></th>
+                <td><meter min="0" max="100" th:value="${topic.best}"></meter> <span th:text="${topic.best + '%'}"></span></td>
+                <td><meter min="0" max="100" th:value="${topic.latest}"></meter> <span th:text="${topic.latest + '%'}"></span></td>
+                <td th:text="${topic.change == null ? 'Недостаточно данных' : topic.change + ' п. п.'}"></td>
+                <td th:text="${topic.count}"></td><td th:text="${#temporals.format(topic.date,'dd.MM.yyyy HH:mm')}"></td>
+                <td th:text="${topic.count < 2 or topic.threshold == null ? 'Недостаточно проверена' : (topic.latest >= topic.threshold ? 'На уровне порога последней проверки' : 'Стоит повторить')}"></td>
+            </tr></tbody></table></div>
+        <p>На результаты могут влиять сложность вопросов, вид проверки и вариативность оценщика. Освоенные темы остаются зачтёнными.</p>
+    </details>
+    <details class="panel study-panel">
+        <summary>Мотивационный уровень по датам</summary>
+        <p th:if="${selected == null}">Выберите индивидуальный план.</p>
+        <p th:if="${selected != null and (levels.isEmpty() or levels.getLast().total != selected.progress.current)}">
+            Для этого плана часть дат освоения отсутствует. Показаны только зафиксированные события. Текущий уровень указан в плане.</p>
+        <div th:if="${selected != null and !levels.isEmpty()}" class="analytics-chart" data-chart="Уровни · события по дате"
+             th:attr="data-max=${selected.plan.targetLevel}">
+            <table class="table"><thead><tr><th>Дата события</th><th>Зафиксированный уровень</th><th>Получено за событие</th></tr></thead>
+                <tbody><tr th:each="row : ${levels}" th:attr="data-time=${row.date}">
+                    <td th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm')}"></td><td data-point th:text="${row.total}"></td>
+                    <td th:text="${row.earned}"></td>
+                </tr></tbody></table>
+        </div>
+    </details>
+    <details class="panel study-panel"><summary>Ошибки и рекомендации по темам</summary>
+        <p th:if="${suggestions.isEmpty()}">Для выбранных проверок нет обратной связи реального оценщика.</p>
+        <div th:each="row : ${suggestions}"><article th:replace="~{analytics/fragments :: suggestion(${row})}"></article></div>
+    </details>
+</main></html>
