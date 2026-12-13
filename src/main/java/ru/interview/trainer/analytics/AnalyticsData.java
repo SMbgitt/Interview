@@ -20,7 +20,7 @@ public final class AnalyticsData {
     public record Attempt(long id, Long plan, long direction, String title, String type, String qualification,
                           String status, OffsetDateTime date, BigDecimal score, String version,
                           boolean demo, BigDecimal correctness, BigDecimal depth, String models, String topics,
-                          String errors, String questionSet, long openCount) {}
+                          String errors, String questionSet, long openCount, BigDecimal topicScore) {}
     public record Summary(long count, long interviews, BigDecimal average, BigDecimal best) {}
     public record Topic(long id, String name, long count, BigDecimal best, BigDecimal latest,
                         BigDecimal change, OffsetDateTime date, Integer threshold) {}

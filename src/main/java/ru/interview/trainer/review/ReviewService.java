@@ -56,7 +56,19 @@ public class ReviewService {
         validate(comment, rate);
         long owner = accounts.accountId(username);
         checkTarget(owner, target, id);
+        jdbc.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM user_review WHERE user_id=? AND target_type=? AND target_id=?)
+                """,Boolean.class,owner,target.name(),id))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Отзыв уже опубликован. Его можно отредактировать");
+        }
+        int used = jdbc.queryForObject("""
+                SELECT count(*) FROM review_publications WHERE user_id=? AND published_at >= now()-interval '1 hour'
+                """,Integer.class,owner);
+        if (used >= 10) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Лимит публикаций за час");
+        jdbc.update("DELETE FROM review_publications WHERE user_id=? AND published_at < now()-interval '1 hour'",owner);
         reviews.saveAndFlush(new Review(owner, comment.strip(), rate, target.name(), id));
+        jdbc.update("INSERT INTO review_publications(user_id) VALUES (?)",owner);
     }
 
     @Transactional(readOnly = true)

@@ -2,7 +2,13 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Ошибка', ~{::main})}">
 <main id="main" class="container main-area">
     <section class="panel editor-panel">
-        <h1 th:text="${status == 404 ? 'Страница не найдена' : (status == 403 ? 'Доступ запрещён' : 'Не удалось выполнить запрос')}">Ошибка</h1>
+        <h1 th:switch="${status}">
+            <span th:case="404">Страница не найдена</span>
+            <span th:case="403">Доступ запрещён</span>
+            <span th:case="429">Слишком много запросов. Попробуйте позже</span>
+            <span th:case="409">Обновите страницу перед повторной отправкой</span>
+            <span th:case="*">Не удалось выполнить запрос</span>
+        </h1>
         <a class="btn btn-primary mt-3" th:href="@{/catalog}">Вернуться в каталог</a>
     </section>
 </main>

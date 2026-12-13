@@ -1,0 +1,12 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="controls" class="mt-2 mb-3">
+    <div data-voice-playback hidden>
+        <label><input type="checkbox" data-voice-enabled> Озвучивание вопросов</label>
+        <button type="button" class="btn notebook-control" data-voice-play>Озвучить ещё раз</button>
+        <button type="button" class="btn notebook-control" data-voice-stop>Остановить</button>
+    </div>
+    <div data-voice-input hidden>
+        <button type="button" class="btn notebook-control" data-voice-dictate>Начать диктовку</button>
+        <p>Распознавание может использовать внешний сервис браузера. Проверьте текст перед отправкой.</p>
+    </div>
+    <p data-voice-status role="status"></p>
+</div>

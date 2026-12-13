@@ -100,18 +100,29 @@ class AnalyticsRepository {
                                 FILTER (WHERE s.question_snapshot->>'type'='OPEN' AND s.depth_percentage IS NOT NULL),0),2) depth,
                            count(*) FILTER (WHERE s.question_snapshot->>'type'='OPEN' AND s.score_percentage IS NOT NULL) open_count,
                            string_agg(DISTINCT s.evaluation_detail->>'model',', ') models,
-                           string_agg(DISTINCT tp.name,', ' ORDER BY tp.name) topics,
+                           string_agg(DISTINCT coalesce(snapshot.name, historic.name,tp.name),', '
+                               ORDER BY coalesce(snapshot.name,historic.name,tp.name)) topics,
                            (SELECT string_agg(DISTINCT value,E'\\n' ORDER BY value)
                             FROM session_answers e
                             CROSS JOIN LATERAL jsonb_array_elements_text(e.evaluation_detail->'evaluation'->'mistakes')
                             WHERE e.user_test_id=page.id AND e.position IS NOT NULL AND e.answered_at IS NOT NULL) errors,
-                           string_agg(DISTINCT s.question_id::text,',' ORDER BY s.question_id::text) question_set
+                           CASE WHEN :id::bigint IS NOT NULL THEN encode(sha256(convert_to(
+                               jsonb_agg(jsonb_build_array(s.question_id,s.question_snapshot)
+                                         ORDER BY s.question_id)::text,'UTF8')),'hex') END question_set,
+                           round(sum(s.score*(s.question_snapshot->>'difficulty')::int)
+                                 /nullif(sum((s.question_snapshot->>'difficulty')::int)
+                                     FILTER (WHERE s.score IS NOT NULL),0),2) topic_score
                     FROM session_answers s LEFT JOIN topics tp ON tp.id=(s.question_snapshot->>'topicId')::bigint
                     LEFT JOIN user_plans p ON p.id=page.user_plan_id
                     LEFT JOIN LATERAL (
-                        SELECT (item->>'chapterId')::bigint chapter FROM jsonb_array_elements(p.curriculum->'topics') item
+                        SELECT (item->>'chapterId')::bigint chapter,item->>'name' name
+                        FROM jsonb_array_elements(p.curriculum->'topics') item
                         WHERE (item->>'id')::bigint=tp.id
                     ) snapshot ON true
+                    LEFT JOIN LATERAL (
+                        SELECT item->>'name' name FROM jsonb_array_elements(page.attempt_context->'topics') item
+                        WHERE (item->>'id')::bigint=tp.id
+                    ) historic ON true
                     WHERE s.user_test_id=page.id AND s.position IS NOT NULL AND s.answered_at IS NOT NULL
                        AND (:topic::bigint IS NULL OR tp.id=:topic)
                        AND (:chapter::bigint IS NULL OR coalesce(snapshot.chapter,tp.chapter_id)=:chapter)
@@ -131,7 +142,7 @@ class AnalyticsRepository {
     List<Topic> topics(long owner, Filter filter) {
         return jdbc.query(FILTERED + """
                 , scores AS (
-                    SELECT a.id,a.date,tp.id topic,coalesce(snapshot.name,tp.name) name,
+                    SELECT a.id,a.date,tp.id topic,coalesce(snapshot.name,historic.name,tp.name) name,
                         (a.attempt_context->>'threshold')::int threshold,
                         round(sum(s.score*(s.question_snapshot->>'difficulty')::int)
                           /nullif(sum((s.question_snapshot->>'difficulty')::int),0),2) score
@@ -143,10 +154,14 @@ class AnalyticsRepository {
                         FROM jsonb_array_elements(p.curriculum->'topics') item
                         WHERE (item->>'id')::bigint=tp.id
                     ) snapshot ON true
+                    LEFT JOIN LATERAL (
+                        SELECT item->>'name' name FROM jsonb_array_elements(a.attempt_context->'topics') item
+                        WHERE (item->>'id')::bigint=tp.id
+                    ) historic ON true
                     WHERE s.position IS NOT NULL AND s.answered_at IS NOT NULL AND s.score IS NOT NULL
                       AND (:topic::bigint IS NULL OR tp.id=:topic)
                       AND (:chapter::bigint IS NULL OR coalesce(snapshot.chapter,tp.chapter_id)=:chapter)
-                    GROUP BY a.id,a.date,tp.id,snapshot.name,a.attempt_context
+                    GROUP BY a.id,a.date,tp.id,snapshot.name,historic.name,a.attempt_context
                 ), ranked AS (
                     SELECT *,count(*) OVER (PARTITION BY topic) n,max(score) OVER (PARTITION BY topic) best,
                         lead(score) OVER (PARTITION BY topic ORDER BY date DESC,id DESC) previous,
@@ -207,7 +222,8 @@ class AnalyticsRepository {
                 r.getString("title"),r.getString("kind"),r.getString("qualification"),r.getString("status"),
                 r.getObject("date",OffsetDateTime.class),r.getBigDecimal("final_score"),r.getString("scoring_version"),
                 r.getBoolean("demo"),r.getBigDecimal("correctness"),r.getBigDecimal("depth"),r.getString("models"),
-                r.getString("topics"),r.getString("errors"),r.getString("question_set"),r.getLong("open_count"));
+                r.getString("topics"),r.getString("errors"),r.getString("question_set"),r.getLong("open_count"),
+                r.getBigDecimal("topic_score"));
     }
 
     private static List<String> array(ResultSet r, int column) throws SQLException {

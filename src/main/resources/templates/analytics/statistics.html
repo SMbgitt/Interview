@@ -15,7 +15,7 @@
     <p th:if="${series.size() == 1}">Одной попытки недостаточно для оценки динамики.</p>
     <p th:if="${series.size() == 100}">На графиках показано до 100 попыток. Для детализации используйте фильтры.</p>
     <details open th:unless="${series.isEmpty()}" class="panel study-panel">
-        <summary>Итоговый результат по видам проверок</summary>
+        <summary th:text="${filter.topic == null ? 'Итоговый результат по видам проверок' : 'Итоги целых попыток, в которых встречалась тема'}"></summary>
         <details th:each="group : ${scoreSeries}" class="analytics-series"
                  th:open="${scoreSeries.size() == 1 or group.key == 'TOPIC_INTERVIEW'}">
             <summary th:text="${@checkLabels.label(group.key)}"></summary>
@@ -27,6 +27,20 @@
                     </tr></tbody></table>
             </div>
         </details>
+    </details>
+    <details th:if="${filter.topic != null and !scoreSeries.isEmpty()}" class="panel study-panel">
+        <summary>Баллы только по выбранной теме</summary>
+        <div th:each="group : ${scoreSeries}" class="analytics-chart" data-chart="Процент · выбранная тема" data-max="100">
+            <h3 th:text="${@checkLabels.label(group.key)}"></h3>
+            <table class="table"><thead><tr><th>Дата</th><th>По теме, %</th><th>Источник</th></tr></thead>
+                <tbody><tr th:each="row : ${group.value}" th:if="${row.topicScore != null}"
+                           th:attr="data-time=${row.date},data-source=${row.demo ? 'demo' : 'real'}">
+                    <td th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm')}"></td>
+                    <td data-point th:text="${row.topicScore}"></td>
+                    <td th:text="${row.demo ? 'Демонстрационная' : 'Сохранённая'}"></td>
+                </tr></tbody>
+            </table>
+        </div>
     </details>
     <details class="panel study-panel" th:each="metric : ${ {'Правильность','Глубина'} }">
         <summary th:text="${metric + ' открытых ответов'}"></summary>

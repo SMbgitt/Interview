@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${state.attempt.context.test.title}, ~{::main})}">
 <main id="main" class="container main-area study-page">
+    <script defer th:src="@{/js/interview-voice.js}"></script>
     <a class="back-link" th:href="@{/assessment/attempts}">← Мои попытки</a>
     <a th:if="${state.attempt.planId != null}" class="back-link ms-3"
        th:href="@{/plans/{id}(id=${state.attempt.planId})}">К плану →</a>
@@ -10,7 +11,8 @@
               aria-label="Сохранённые ответы"></progress>
     <section class="panel study-panel" th:if="${pending == null and state.question != null}" th:with="question=${state.question}">
         <p class="study-progress-label" th:text="${'Вопрос ' + question.position + ' из ' + state.attempt.context.budget}"></p>
-        <h2 th:text="${question.text}"></h2>
+        <h2 th:text="${question.text}" th:attr="data-speech-question=${question.type == 'OPEN' ? 'true' : null}"></h2>
+        <div th:if="${question.type == 'OPEN'}" th:replace="~{assessment/voice :: controls}"></div>
         <p th:if="${question.type == 'OPEN'}">Сообщение интервьюера</p>
         <p class="level-pill" th:if="${question.type == 'OPEN' and aiMode == 'MOCK'}">Демонстрационный режим MOCK</p>
         <details th:if="${question.hint != null and !question.hint.isBlank()}">
@@ -40,11 +42,14 @@
         <div class="interview-message"><strong>Интервьюер</strong><p th:text="${pending.question}"></p></div>
         <div class="interview-message candidate"><strong>Вы</strong><p th:text="${pending.answer}"></p></div>
         <th:block th:each="exchange : ${pending.turns}">
-            <div class="interview-message"><strong>Уточнение</strong><p th:text="${exchange.question}"></p></div>
+            <div class="interview-message"><strong>Уточнение</strong>
+                <p th:text="${exchange.question}" th:attr="data-speech-question=${exchange.answer == null ? 'true' : null}"></p>
+            </div>
             <div class="interview-message candidate" th:if="${exchange.answer != null}">
                 <strong>Вы</strong><p th:text="${exchange.answer}"></p>
             </div>
         </th:block>
+        <th:block th:if="${turn != null}"><div th:replace="~{assessment/voice :: controls}"></div></th:block>
         <p class="study-error" role="alert" th:if="${pending.error != null}"
            th:switch="${pending.error}">
             <span th:case="'BUDGET'">Резерв попытки исчерпан. Ответ сохранён в истории.</span>

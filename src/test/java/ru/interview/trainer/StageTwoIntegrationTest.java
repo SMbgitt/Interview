@@ -588,7 +588,9 @@ class StageTwoIntegrationTest {
         assertThat(question).isNotNull();
         mvc.perform(get("/assessment/attempts/{id}", attempt).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("&lt;script&gt;candidate&lt;/script&gt;")))
-                .andExpect(content().string(containsString("Ваш ответ на уточнение")));
+                .andExpect(content().string(containsString("Ваш ответ на уточнение")))
+                .andExpect(content().string(containsString("data-speech-question=\"true\"")))
+                .andExpect(content().string(containsString("/js/interview-voice.js")));
         dialogue.answerClarification(owner, attempt, item, question.id(), "Пояснение кандидата");
         dialogue.process(owner, attempt, item, UUID.randomUUID());
         var second = dialogue.pending(owner, attempt).unanswered();
@@ -921,6 +923,12 @@ class StageTwoIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("Продолжить")));
         mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(candidate)))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("-100.00 п. п.")));
+        jdbc.update("""
+                UPDATE session_answers SET question_snapshot=jsonb_set(question_snapshot,'{text}',to_jsonb('Исправленная формулировка'::text))
+                WHERE user_test_id=?
+                """, failed);
+        mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(candidate)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Условия проверок различаются")));
         mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(stranger)))
                 .andExpect(status().isNotFound());
         long plan = plans.start(owner,direction);
@@ -986,6 +994,8 @@ class StageTwoIntegrationTest {
             String url = "/reviews/" + target.getKey() + "/" + target.getValue();
             mvc.perform(post(url).with(user(candidate)).with(csrf())
                     .param("rate","4").param("comment","<script>review</script>")).andExpect(status().is3xxRedirection());
+            mvc.perform(post(url).with(user(candidate)).with(csrf())
+                    .param("rate","4").param("comment","Повторная публикация")).andExpect(status().isConflict());
             long review = id("SELECT id FROM user_review WHERE user_id=? AND target_type=? AND target_id=?",
                     owner,target.getKey(),target.getValue());
             mvc.perform(get(url).with(user(candidate))).andExpect(status().isOk())
@@ -1001,6 +1011,13 @@ class StageTwoIntegrationTest {
         }
         mvc.perform(get("/reviews/USER_PLAN/" + plan).with(user(stranger))).andExpect(status().isNotFound());
         assertThat(id("SELECT count(*) FROM user_review WHERE user_id=?",owner)).isZero();
+        jdbc.update("""
+                INSERT INTO review_publications(user_id)
+                SELECT ? FROM generate_series(1,5)
+                """,owner);
+        mvc.perform(post("/reviews/USER_PLAN/" + plan).with(user(candidate)).with(csrf())
+                .param("rate","4").param("comment","Повторная публикация после удаления"))
+                .andExpect(status().isTooManyRequests());
     }
 
     private long planTest(long target, String targetType, String mode) {
