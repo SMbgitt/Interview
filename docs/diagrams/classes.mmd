@@ -1,0 +1,21 @@
+classDiagram
+direction LR
+AttemptController --> AttemptService
+AttemptController --> AiDialogueService
+AttemptService --> AttemptRepository
+AttemptService --> PlanService
+AttemptService --> ScoringStrategy
+AttemptService --> QuestionSelectionStrategy
+AiDialogueService --> InterviewHistory
+AiDialogueService --> InterviewProvider
+AiDialogueService --> OpenAnswerEvaluator
+AiDialogueService --> AttemptService
+RouterInterviewer ..|> InterviewProvider
+RouterEvaluator ..|> OpenAnswerEvaluator
+RouterInterviewer --> OpenRouterClient
+RouterEvaluator --> OpenRouterClient
+PlanService --> PlanProgress
+PlanService --> PlanRepository
+AnalyticsController --> AnalyticsRepository
+ReviewController --> ReviewService
+ReviewService --> ReviewRepository

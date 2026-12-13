@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> DIAGNOSTIC: Создание плана
+    DIAGNOSTIC --> ACTIVE: Завершена входная диагностика
+    ACTIVE --> ACTIVE: Проверки тем, пробное или незачёт финала
+    ACTIVE --> COMPLETED: Все темы освоены и финал зачтён
+    COMPLETED --> [*]
+    note right of ACTIVE
+        Финал доступен после подтверждения всех тем.
+        Повторный результат сохраняется в истории.
+    end note

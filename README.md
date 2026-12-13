@@ -12,6 +12,8 @@
 
 Нужны JDK 21 и Docker с Compose. Maven Wrapper скачает Maven при первом запуске. Выполняйте команды из корня репозитория в PowerShell.
 
+Установите JDK 21, задайте `JAVA_HOME` на каталог JDK, добавьте его `bin` в PATH и проверьте `java -version`. Запустите Docker Desktop и проверьте `docker compose version`. Git нужен для клонирования репозитория.
+
 ```powershell
 $env:POSTGRES_PASSWORD = Read-Host "Пароль локальной PostgreSQL" -MaskInput
 docker compose up -d --wait
@@ -22,7 +24,7 @@ docker compose up -d --wait
 
 PostgreSQL по умолчанию слушает `127.0.0.1:5432`, база и пользователь называются `interview`. При занятом порте задайте `POSTGRES_PORT` до запуска обеих команд. Для существующей базы можно задать `JDBC_DATABASE_URL`, `POSTGRES_USER` и `POSTGRES_PASSWORD`. Flyway применяет основные миграции при старте.
 
-`docker compose down` останавливает базу и сохраняет данные в именованном томе.
+Остановите приложение сочетанием Ctrl+C, затем выполните `docker compose down`. Данные базы сохраняются в именованном томе.
 
 Если база была создана командой Compose из старой папки `requirements`, задайте `$env:COMPOSE_PROJECT_NAME = "requirements"` перед запуском. Compose использует прежний том PostgreSQL.
 
@@ -78,3 +80,5 @@ docker compose --profile app up -d --build --wait
 `.\mvnw.cmd clean verify` запускает тесты на PostgreSQL 17 через Testcontainers. Compose для этого не требуется. Для прогона без Docker задайте `TEST_JDBC_URL`, `TEST_DB_USER` и `TEST_DB_PASSWORD` для отдельной пустой тестовой базы PostgreSQL 17. Пользователю базы потребуются права на создание таблиц и отдельной схемы для сценариев второго этапа.
 
 Результаты проверок и скриншоты приведены в [DEFENSE.md](docs/DEFENSE.md).
+
+[Обзор проекта и диаграммы](docs/PROJECT_OVERVIEW.md) · [Сценарий защиты и вопросы](docs/DEFENSE_GUIDE.md)

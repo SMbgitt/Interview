@@ -1,0 +1,11 @@
+flowchart LR
+    Candidate["Кандидат"] --> Catalog["Каталог и материалы"]
+    Candidate --> Auth["Регистрация и вход"]
+    Candidate --> Plan["Создать план и пройти диагностику"]
+    Candidate --> Interview["Тематическое, пробное и итоговое собеседование"]
+    Candidate --> History["История, сравнение и рекомендации"]
+    Candidate --> Review["Управление своими отзывами"]
+    Interview -.-> Voice["Озвучивание и диктовка браузером"]
+    Interview --> Router["OpenRouter"]
+    Admin["Администратор"] --> Content["Каталог, банк вопросов и критерии"]
+    Admin --> Moderation["Модерация отзывов и статистика"]
