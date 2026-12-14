@@ -32,7 +32,7 @@ public class SecurityConfiguration {
                                 "/css/**", "/js/**", "/images/**", "/webjars/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/login", "/register").permitAll()
                         .anyRequest().authenticated())
-                .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/catalog"))
+                .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/account"))
                 .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
                 .build();
     }

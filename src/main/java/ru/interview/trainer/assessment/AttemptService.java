@@ -64,6 +64,9 @@ public class AttemptService {
 
     public List<Test> tests(long direction) { return repository.tests(direction).stream().filter(Test::standalone).toList(); }
     public List<Test> planTests(long owner, long plan) { return repository.tests(plans.find(owner, plan).plan().directionId()); }
+    public java.util.Optional<Attempt> latestInProgress(long owner, long plan) {
+        return repository.latestInProgress(owner, plan, aiSettings.mode().name());
+    }
     public List<Attempt> history(long owner) { return repository.history(owner); }
     public List<Attempt> history(long owner, Long plan) {
         if (plan == null) return history(owner);

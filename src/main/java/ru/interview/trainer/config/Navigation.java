@@ -15,6 +15,18 @@ public class Navigation {
         return !path.equals("/admin") && !path.startsWith("/admin/");
     }
 
+    @ModelAttribute("sectionKey")
+    String sectionKey(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.equals("/") || path.startsWith("/catalog")) return "catalog";
+        if (path.startsWith("/assessment/attempts") || path.startsWith("/assessment/compare")
+                || path.startsWith("/analytics") || path.startsWith("/recommendations")) return "results";
+        if (path.startsWith("/account") || path.startsWith("/plans") || path.startsWith("/assessment")) {
+            return "preparation";
+        }
+        return "";
+    }
+
     @ModelAttribute("viewer")
     String viewer(Principal principal) {
         return principal == null ? null : principal.getName();

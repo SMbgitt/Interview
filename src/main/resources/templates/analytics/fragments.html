@@ -1,11 +1,16 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
-<nav th:fragment="navigation" class="analytics-nav" aria-label="Личный кабинет">
-    <a th:href="@{/account}">Личный кабинет</a><a th:href="@{/plans}">Мои планы</a>
-    <a th:href="@{/analytics}">Статистика</a><a th:href="@{/recommendations}">Рекомендации</a>
+<nav th:fragment="navigation" class="analytics-nav" aria-label="Разделы результатов">
     <a th:href="@{/assessment/attempts}">История</a>
+    <a th:href="@{/analytics}">Статистика</a><a th:href="@{/recommendations}">Рекомендации</a>
 </nav>
-<form th:fragment="filters(route)" class="panel study-panel analytics-filters" method="get" th:action="@{__${route}__}">
+<form th:fragment="filters(route)" class="results-filters" method="get" th:action="@{__${route}__}">
+    <details class="panel study-panel" th:open="${filter.plan != null or filter.direction != null or filter.chapter != null
+        or filter.topic != null or filter.from != null or filter.to != null or filter.demo == true
+        or !#strings.isEmpty(filter.type) or !#strings.isEmpty(filter.qualification) or !#strings.isEmpty(filter.status)
+        or !#strings.isEmpty(filter.q) or !#strings.isEmpty(filter.sort)}">
+    <summary>Фильтры</summary>
+    <div class="analytics-filters">
     <label>План<select class="form-select" name="plan">
         <option value="">Все планы</option>
         <option th:each="entry : ${entries}" th:value="${entry.plan.id}" th:selected="${filter.plan == entry.plan.id}"
@@ -43,7 +48,9 @@
     </th:block>
     <label th:if="${route == '/analytics'}" class="analytics-check"><input type="checkbox" name="demo" value="true"
         th:checked="${filter.demo}"> Включить демонстрационные</label>
-    <div><button class="btn notebook-primary">Применить</button> <a th:href="@{__${route}__}">Сбросить</a></div>
+    <div class="preparation-links"><button class="btn notebook-control">Применить</button> <a th:href="@{__${route}__}">Сбросить</a></div>
+    </div>
+    </details>
     <div th:if="${previous != null or next != null}" class="analytics-check">
         <button th:if="${filter.offset() > 0}" class="btn notebook-control" name="page" th:value="${previous}">Назад</button>
         <button th:if="${next != null}" class="btn notebook-control" name="page" th:value="${next}">Далее</button>

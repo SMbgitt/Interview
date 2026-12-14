@@ -1,0 +1,101 @@
+.notebook .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: .5rem;
+    border-bottom: 2px solid transparent;
+}
+.notebook .nav-links a[aria-current] {
+    border-bottom-color: var(--accent);
+    color: var(--accent);
+}
+.notebook .preparation-page { max-width: 66rem; }
+.compact-catalog { grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); }
+.compact-catalog h1 { font-size: clamp(2rem, 4.5vw, 3.25rem); }
+.compact-catalog p { margin-block: .6rem 1rem; }
+.notebook .compact-catalog + .catalog-programs { padding-top: 1.1rem; }
+.notebook .compact-catalog + .catalog-programs .filter-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.notebook .compact-catalog + .catalog-programs .filter-form:has(.qualification-picker) {
+    grid-template-columns: minmax(0, 1fr) minmax(9rem, auto) auto;
+}
+.notebook .compact-catalog + .catalog-programs .filter-reset { grid-column: 1 / -1; }
+.program-link.btn { min-height: 2.75rem; }
+.notebook .next-step {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem 2rem;
+    margin-block: 1rem;
+    padding: clamp(1.15rem, 4vw, 2rem);
+    border-inline-start: .35rem solid var(--accent);
+}
+.next-step h2 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.next-step p { margin-bottom: .35rem; }
+.next-step-label { color: var(--accent); font-weight: 750; }
+.next-step-action a { max-width: 100%; }
+.notebook .next-step .notebook-primary { min-height: 3rem; padding-inline: 1.25rem; }
+.preparation-heading, .preparation-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .55rem 1.2rem;
+}
+.preparation-links { justify-content: flex-start; }
+.preparation-heading h2 { margin-bottom: 0; overflow-wrap: anywhere; }
+.preparation-progress { margin: 1.1rem 0 2rem; }
+.preparation-progress > p { margin-bottom: .4rem; }
+.preparation-levels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem 1.65rem;
+    margin: .85rem 0;
+}
+.preparation-levels dt { font-size: .9rem; color: var(--muted); font-weight: 600; }
+.preparation-levels dd { font-weight: 780; margin-bottom: 0; }
+.preparation-recent { margin-top: 1.7rem; }
+.preparation-recent .entry-links li + li { border-top: 1px solid var(--edge); }
+.plan-topic h4 { margin-bottom: .4rem; }
+.plan-topic small { display: block; margin-top: .3rem; color: var(--muted); }
+.preparation-more, .results-filters > details { padding-block: .85rem; }
+.preparation-more summary, .results-filters summary, .notebook #reviews summary { font-weight: 720; cursor: pointer; }
+.preparation-more ul { margin-block: .65rem 0; padding-inline-start: 1.25rem; }
+.result-list { margin-block: 1rem; padding: 0; }
+.result-list li + li { border-top: 1px solid var(--edge); }
+.result-list a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .6rem;
+    padding: .8rem 1rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.result-list a:hover strong { text-decoration: underline; }
+.result-list small { display: block; color: var(--muted); }
+.result-list strong { color: var(--ink); }
+.attempt-action { display: grid; justify-items: end; gap: .65rem; }
+@media (max-width: 760px) {
+    .notebook .header-content { flex-wrap: wrap; }
+    .notebook .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        width: 100%;
+        order: 2;
+        gap: .35rem;
+    }
+    .notebook .nav-account .account-name { display: none; }
+    .compact-catalog { grid-template-columns: minmax(0, 1fr) minmax(0, 9rem); }
+}
+@media (max-width: 560px) {
+    .notebook .preparation-page { padding-top: 1.25rem; }
+    .compact-catalog .hero-art { display: none; }
+    .compact-catalog, .notebook .next-step { grid-template-columns: minmax(0, 1fr); }
+    .notebook .next-step .notebook-primary, .attempt-action > .notebook-primary { width: 100%; }
+    .notebook .compact-catalog + .catalog-programs .filter-form:has(.qualification-picker) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .notebook .filter-form .qualification-picker { grid-column: 1 / -1; }
+}

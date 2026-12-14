@@ -135,7 +135,7 @@ class StageTwoIntegrationTest {
 
         var response = mvc.perform(formLogin().user(login).password(PASSWORD))
                 .andExpect(authenticated().withRoles("USER"))
-                .andExpect(redirectedUrl("/catalog")).andReturn();
+                .andExpect(redirectedUrl("/account")).andReturn();
         var session = (MockHttpSession) response.getRequest().getSession(false);
         mvc.perform(get("/admin").session(session)).andExpect(status().isForbidden());
         mvc.perform(post("/admin/levels").session(session).with(csrf())
@@ -801,10 +801,16 @@ class StageTwoIntegrationTest {
         jdbc.update("INSERT INTO topics(name,chapter_id,sort_order,level_amount) VALUES ('Новая тема',?,8,20)", chapter);
         long diagnosticAttempt = attempts.start(owner, diagnostic, UUID.randomUUID(), plan);
         assertThat(attempts.start(owner, diagnostic, UUID.randomUUID(), plan)).isEqualTo(diagnosticAttempt);
+        mvc.perform(get("/account").param("plan", "" + plan).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Продолжить попытку")))
+                .andExpect(content().string(containsString("/assessment/attempts/" + diagnosticAttempt)));
         fillPlanAttempt(owner, diagnosticAttempt, topic -> topic == topics.getFirst() || topic == topics.get(2));
         assertThat(attempts.finish(owner, diagnosticAttempt)).isTrue();
         assertThat(attempts.finish(owner, diagnosticAttempt)).isTrue();
         var active = plans.find(owner, plan);
+        mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Проверить знания")))
+                .andExpect(content().string(containsString("/assessment/tests/" + thematic.get(1) + "?plan=" + plan)));
         assertThat(active.plan().initialLevel()).isEqualTo(20);
         assertThat(active.progress().current()).isEqualTo(20);
         assertThat(active.plan().targetLevel()).isEqualTo(50);

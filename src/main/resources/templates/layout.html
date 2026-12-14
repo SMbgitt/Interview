@@ -9,6 +9,7 @@
     <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/catalog-home.css}">
     <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/assessment.css}">
     <link rel="stylesheet" th:href="@{/css/analytics.css}">
+    <link rel="stylesheet" th:if="${notebookPage}" th:href="@{/css/preparation.css}">
     <script th:if="${notebookPage}" th:src="@{/js/catalog-theme.js}"></script>
     <script defer th:src="@{/js/app.js}"></script>
     <script defer th:src="@{/js/analytics.js}"></script>
@@ -19,11 +20,12 @@
     <nav class="container header-content" aria-label="Основная навигация">
         <a class="brand" th:href="@{/catalog}"><span class="brand-mark" aria-hidden="true" th:text="${notebookPage} ? '···' : '⌁'">⌁</span> Интервью</a>
         <div class="nav-links">
-            <a th:href="@{/catalog}">Каталог</a>
+            <a th:href="@{/catalog}" th:attr="aria-current=${sectionKey == 'catalog' ? 'page' : null}">Каталог</a>
             <a th:if="${administrator and !notebookPage}" th:href="@{/admin}">Администрирование</a>
-            <a th:if="${viewer != null and notebookPage}" th:href="@{/assessment/attempts}">Мои попытки</a>
-            <a th:if="${viewer != null and notebookPage}" th:href="@{/plans}">Мои планы</a>
-            <a th:if="${viewer != null and notebookPage}" th:href="@{/account}">Личный кабинет</a>
+            <a th:if="${viewer != null and notebookPage}" th:href="@{/account}"
+               th:attr="aria-current=${sectionKey == 'preparation' ? 'page' : null}">Подготовка</a>
+            <a th:if="${viewer != null and notebookPage}" th:href="@{/assessment/attempts}"
+               th:attr="aria-current=${sectionKey == 'results' ? 'page' : null}">Результаты</a>
             <a th:if="${administrator and !notebookPage}" th:href="@{/admin/analytics}">Статистика</a>
         </div>
         <div class="nav-account">
@@ -43,12 +45,7 @@
                     <span class="menu-icon" aria-hidden="true"></span>Меню
                 </button>
                 <div class="notebook-menu-panel" id="catalog-menu">
-                    <a th:href="${catalogHome == true} ? '#programs' : @{/catalog#programs}">Каталог программ</a>
-                    <a th:href="${catalogHome == true} ? '#catalog-search' : @{/catalog#catalog-search}">Поиск по каталогу</a>
-                    <a th:if="${viewer != null}" th:href="@{/assessment/attempts}">Мои попытки</a>
                     <a th:if="${viewer != null}" th:href="@{/plans}">Мои планы</a>
-                    <a th:if="${viewer != null}" th:href="@{/account}">Личный кабинет</a>
-                    <a th:if="${viewer == null}" th:href="@{/login}">Войти в аккаунт</a>
                     <a th:if="${viewer == null}" th:href="@{/register}">Создать аккаунт</a>
                     <a th:if="${administrator}" th:href="@{/admin}">Администрирование</a>
                     <form th:if="${viewer != null}" th:action="@{/logout}" method="post">

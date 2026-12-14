@@ -1,0 +1,13 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="card(step, planId)" class="panel next-step" data-next-step>
+    <div>
+        <p th:if="${step.kind != 'RESULT'}" class="next-step-label">Следующий шаг</p>
+        <h2 th:text="${step.title}"></h2>
+        <a th:if="${step.materials != null}" th:href="@{/catalog/topics/{id}(id=${step.materials})}">Материалы темы</a>
+    </div>
+    <div class="next-step-action" th:switch="${step.kind}">
+        <a th:case="'RESUME'" class="btn notebook-primary" th:href="@{/assessment/attempts/{id}(id=${step.id})}" th:text="${step.label}"></a>
+        <a th:case="'RESULT'" class="btn notebook-primary" th:href="@{/assessment/attempts/{id}/result(id=${step.id})}" th:text="${step.label}"></a>
+        <a th:case="'TEST'" class="btn notebook-primary" th:href="@{/assessment/tests/{id}(id=${step.id},plan=${planId})}" th:text="${step.label}"></a>
+        <a th:case="'MATERIAL'" class="btn notebook-primary" th:href="@{/catalog/topics/{id}(id=${step.id})}" th:text="${step.label}"></a>
+    </div>
+</section>

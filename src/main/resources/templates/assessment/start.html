@@ -3,13 +3,11 @@
 <main id="main" class="container main-area study-page">
     <a class="back-link" th:if="${planId == null}" th:href="@{/assessment/directions/{id}(id=${test.directionId})}">← К тестам программы</a>
     <a class="back-link" th:if="${planId != null}" th:href="@{/plans/{id}(id=${planId})}">← К плану</a>
-    <section class="study-intro">
+    <section class="study-intro compact-catalog">
         <div>
             <h1 th:text="${test.title}"></h1>
-            <p th:if="${test.diagnostic()}">Ответьте на вопросы разной сложности. По результатам вы увидите, какие темы уже освоены и что стоит повторить.</p>
-            <p th:unless="${test.diagnostic()}">Закрытые ответы оцениваются сразу. После открытого ответа может последовать уточнение и независимая оценка.</p>
             <p class="level-pill" th:if="${!test.diagnostic() and aiMode == 'MOCK'}">Демонстрационный режим MOCK</p>
-            <p>Ответы сохраняются после каждого вопроса. Вернуться можно через «Мои попытки».</p>
+            <p>Ответы сохраняются. Продолжить можно из истории.</p>
             <p class="study-error" role="alert" th:if="${assessmentError}" th:text="${assessmentError}"></p>
             <form th:action="@{/assessment/tests/{id}(id=${test.id})}" method="post">
                 <input type="hidden" name="key" th:value="${key}">

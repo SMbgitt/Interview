@@ -1,55 +1,60 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Личный кабинет', ~{::main})}">
-<main id="main" class="container main-area study-page">
-    <nav th:replace="~{analytics/fragments :: navigation}"></nav>
-    <div class="study-intro"><div><h1>Личный кабинет</h1><p th:text="${'Ваш блокнот подготовки, ' + viewer}"></p></div>
-        <div class="hero-art" aria-hidden="true"><div class="desk-art desk-day"></div><div class="desk-art desk-night"></div></div></div>
-    <section th:if="${entries.isEmpty()}" class="panel study-panel">
-        <h2>Подготовка ещё не началась</h2><p>Выберите направление и пройдите входную диагностику.</p>
-        <a class="btn notebook-primary" th:href="@{/catalog}">Открыть каталог</a>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Подготовка', ~{::main})}">
+<main id="main" class="container main-area study-page preparation-page">
+    <h1>Моя подготовка</h1>
+    <section th:if="${entries.isEmpty()}" class="panel next-step" data-next-step>
+        <div><h2>Подготовка ещё не началась</h2><p>Выберите программу, чтобы пройти диагностику.</p></div>
+        <a class="btn notebook-primary" th:href="@{/catalog}">Выбрать программу</a>
     </section>
-    <section th:unless="${entries.isEmpty()}">
-        <h2>Активные планы</h2>
-        <div class="analytics-grid">
-            <th:block th:each="entry : ${entries}" th:if="${!entry.plan.demoHistory and entry.plan.status != 'COMPLETED'}">
-                <a class="panel study-panel" th:href="@{/account(plan=${entry.plan.id})}"
-                   th:attr="aria-current=${selected != null and selected.plan.id == entry.plan.id ? 'page' : null}"
-                   th:text="${entry.plan.curriculum.direction + ' · ' + entry.plan.curriculum.qualification}"></a>
-            </th:block>
+    <section th:if="${selected != null}" class="preparation-outline">
+        <header class="preparation-heading">
+            <div>
+                <span class="level-pill" th:text="${selected.plan.curriculum.qualification}"></span>
+                <h2 th:text="${selected.plan.curriculum.direction}"></h2>
+            </div>
+            <a th:href="@{/plans}">Все мои планы</a>
+        </header>
+        <th:block th:if="${nextStep != null}"><section th:replace="~{learning/next-step :: card(${nextStep}, ${selected.plan.id})}"></section></th:block>
+        <section th:if="${nextStep == null}" class="panel next-step">
+            <h2 th:text="${selected.plan.demoHistory ? 'Демонстрационная история' : 'План подготовки'}"></h2>
+            <a class="btn notebook-primary" th:href="@{/plans/{id}(id=${selected.plan.id})}">Открыть план</a>
+        </section>
+        <div class="preparation-progress">
+            <p th:text="${'Освоено тем: ' + selected.progress.mastered + ' из ' + selected.progress.topics.size()}"></p>
+            <progress class="study-progress" th:value="${selected.progress.current}" th:max="${selected.plan.targetLevel}" aria-label="Прогресс"></progress>
+            <dl class="preparation-levels">
+                <div><dt>Старт</dt><dd th:text="${selected.plan.status == 'DIAGNOSTIC' ? '—' : selected.plan.initialLevel}"></dd></div>
+                <div><dt>Текущий уровень</dt><dd th:text="${selected.progress.current}"></dd></div>
+                <div><dt>Целевой уровень</dt><dd th:text="${selected.plan.targetLevel}"></dd></div>
+            </dl>
+            <div class="preparation-links">
+                <a th:if="${nextStep != null}" th:href="@{/plans/{id}(id=${selected.plan.id})}">Темы и материалы</a>
+                <a th:href="@{/analytics(plan=${selected.plan.id})}">Статистика плана</a>
+            </div>
         </div>
-        <details class="panel study-panel"><summary>Завершённые и архивные планы</summary>
-            <div class="entry-links" th:each="entry : ${entries}" th:if="${entry.plan.demoHistory or entry.plan.status == 'COMPLETED'}">
-                <a th:href="@{/account(plan=${entry.plan.id})}" th:text="${entry.plan.curriculum.direction + ' · ' + entry.plan.curriculum.qualification}"></a>
+    </section>
+    <section th:if="${entries.size() > 1 or (!entries.isEmpty() and selected == null)}">
+        <details class="panel study-panel">
+            <summary>Другие планы</summary>
+            <div class="entry-links">
+                <a th:each="entry : ${entries}" th:if="${selected == null or entry.plan.id != selected.plan.id}"
+                   th:href="@{/account(plan=${entry.plan.id})}"
+                   th:text="${entry.plan.curriculum.direction + ' · ' + entry.plan.curriculum.qualification}"></a>
             </div>
         </details>
     </section>
-    <section th:if="${selected != null}" class="panel study-panel">
-        <h2 th:text="${selected.plan.curriculum.direction + ' · ' + selected.plan.curriculum.qualification}"></h2>
-        <p th:if="${selected.plan.demoHistory}">Демонстрационная история</p>
-        <div class="study-metrics analytics-metrics">
-            <div><span>Начальный уровень</span><strong th:text="${selected.plan.status == 'DIAGNOSTIC' ? '—' : selected.plan.initialLevel}"></strong></div>
-            <div><span>Текущий уровень</span><strong th:text="${selected.progress.current}"></strong></div>
-            <div><span>Целевой уровень</span><strong th:text="${selected.plan.targetLevel}"></strong></div>
-        </div>
-        <p th:text="${'Выполнение: ' + #numbers.formatDecimal(100.0 * selected.progress.current / selected.plan.targetLevel,1,1) + '%'}"></p>
-        <p th:text="${'Освоено тем: ' + selected.progress.mastered + ' · осталось: ' + (selected.progress.topics.size() - selected.progress.mastered)}"></p>
-        <a class="btn notebook-primary" th:href="@{/plans/{id}(id=${selected.plan.id})}">Открыть план</a>
-        <a class="btn notebook-control" th:href="@{/analytics(plan=${selected.plan.id})}">Статистика плана</a>
-        <th:block th:if="${!selected.plan.demoHistory and selected.plan.status == 'ACTIVE'}">
-            <th:block th:each="topic, loop : ${selected.progress.topics.?[accessible and !status.mastered()]}">
-                <a th:if="${loop.first}" class="btn notebook-control" th:href="@{/catalog/topics/{id}(id=${topic.topic.id})}"
-                   th:text="${'Следующая тема: ' + topic.topic.name}"></a>
-            </th:block>
-        </th:block>
+    <section th:unless="${recent.isEmpty()}" class="preparation-recent">
+        <header class="preparation-heading"><h2>Недавние попытки</h2><a th:href="@{/assessment/attempts}">Вся история</a></header>
+        <p th:text="${'Завершено тестов: ' + (summary.count - summary.interviews) + ' · собеседований: ' + summary.interviews}"></p>
+        <ul class="panel entry-links list-unstyled">
+            <li th:each="row : ${recent}">
+                <a th:href="@{/assessment/attempts/{id}(id=${row.id})}">
+                    <span th:text="${row.title}"></span>
+                    <span th:text="${row.score != null ? row.score + '%' : 'Продолжить'}"></span>
+                </a>
+            </li>
+        </ul>
+        <a th:unless="${suggestions.isEmpty()}" th:href="@{/recommendations(plan=${selected != null ? selected.plan.id : null})}">Посмотреть рекомендации</a>
     </section>
-    <h2>Последние попытки</h2>
-    <p th:text="${'Завершено тестов: ' + (summary.count - summary.interviews) + ' · собеседований: ' + summary.interviews}"></p>
-    <p th:if="${recent.isEmpty()}">Попыток пока нет.</p>
-    <div class="entry-links" th:each="row : ${recent}">
-        <a th:href="@{/assessment/attempts/{id}(id=${row.id})}"
-           th:text="${row.title + ' · ' + (row.status == 'COMPLETED' ? row.score + '%' : 'Продолжить')}"></a>
-    </div>
-    <h2>Свежие рекомендации</h2>
-    <p th:if="${suggestions.isEmpty()}">Рекомендации появятся после проверок с реальным оценщиком.</p>
-    <div th:each="row : ${suggestions}"><article th:replace="~{analytics/fragments :: suggestion(${row})}"></article></div>
-</main></html>
+</main>
+</html>

@@ -127,6 +127,15 @@ public class AttemptRepository {
                 """, this::attempt, owner, plan);
     }
 
+    Optional<Attempt> latestInProgress(long owner, long plan, String mode) {
+        return jdbc.query("""
+                SELECT * FROM user_tests
+                WHERE user_id=? AND user_plan_id=? AND status='IN_PROGRESS'
+                  AND attempt_context IS NOT NULL AND (ai_mode IS NULL OR ai_mode=?)
+                ORDER BY started_at DESC,id DESC LIMIT 1
+                """, this::attempt, owner, plan, mode).stream().findFirst();
+    }
+
     private Attempt attempt(ResultSet row, int index) throws SQLException {
         String diagnostic = row.getString("diagnostic_result");
         return new Attempt(row.getLong("id"), row.getString("status"), row.getString("scoring_version"),

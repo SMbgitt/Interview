@@ -22,12 +22,15 @@ public class PlanController {
     private final AccountService accounts;
     private final CatalogService catalog;
     private final AttemptService attempts;
+    private final PreparationNavigation navigation;
 
-    public PlanController(PlanService plans, AccountService accounts, CatalogService catalog, AttemptService attempts) {
+    public PlanController(PlanService plans, AccountService accounts, CatalogService catalog, AttemptService attempts,
+                          PreparationNavigation navigation) {
         this.plans = plans;
         this.accounts = accounts;
         this.catalog = catalog;
         this.attempts = attempts;
+        this.navigation = navigation;
     }
 
     @GetMapping("/plans")
@@ -61,6 +64,7 @@ public class PlanController {
         tests.stream().filter(test -> "TOPIC_INTERVIEW".equals(test.type()))
                 .forEach(test -> thematic.putIfAbsent(test.targetId(), test));
         model.addAttribute("summary", summary);
+        model.addAttribute("nextStep", navigation.next(owner, summary, tests));
         Map<Long, List<TopicProgress>> chapters = new LinkedHashMap<>();
         for (var row : summary.progress().topics()) {
             chapters.computeIfAbsent(row.topic().chapterId(), ignored -> new java.util.ArrayList<>()).add(row);

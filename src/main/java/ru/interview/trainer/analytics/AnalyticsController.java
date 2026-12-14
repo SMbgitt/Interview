@@ -14,17 +14,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import ru.interview.trainer.auth.AccountService;
 import ru.interview.trainer.learning.PlanService;
+import ru.interview.trainer.learning.PreparationNavigation;
 
 @Controller
 class AnalyticsController {
     private final AnalyticsRepository analytics;
     private final AccountService accounts;
     private final PlanService plans;
+    private final PreparationNavigation navigation;
 
-    AnalyticsController(AnalyticsRepository analytics, AccountService accounts, PlanService plans) {
+    AnalyticsController(AnalyticsRepository analytics, AccountService accounts, PlanService plans,
+                        PreparationNavigation navigation) {
         this.analytics = analytics;
         this.accounts = accounts;
         this.plans = plans;
+        this.navigation = navigation;
     }
 
     @GetMapping("/account")
@@ -35,6 +39,7 @@ class AnalyticsController {
         var selected = filter.plan() == null ? entries.stream()
                 .filter(row -> !row.plan().demoHistory()).findFirst().orElse(null) : plans.find(owner,filter.plan());
         model.addAttribute("selected",selected);
+        model.addAttribute("nextStep",navigation.next(owner, selected));
         var scope = selected == null ? filter : new Filter(selected.plan().id(),null,null,null,null,null,
                 null,null,null,null,false,null,null);
         model.addAttribute("summary",analytics.summary(owner,scope));
