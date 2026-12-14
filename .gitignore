@@ -2,4 +2,5 @@
 /.idea/
 *.iml
 /.env
+/.env.ui-check
 /var/

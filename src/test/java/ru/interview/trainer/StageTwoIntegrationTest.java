@@ -222,6 +222,46 @@ class StageTwoIntegrationTest {
     }
 
     @Test
+    void extraDemoTracksPopulateTheCatalogAndSupportAnOfflinePlan() throws Exception {
+        var programNames = List.of("Frontend Junior", "QA Engineer Junior", "Data Analyst Middle");
+        var catalog = mvc.perform(get("/catalog")).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        for (String name : programNames) {
+            assertThat(catalog).contains(name);
+            long direction = id("SELECT id FROM directions WHERE name=?", name);
+            assertThat(id("""
+                    SELECT count(*) FROM materials m JOIN topics p ON p.id=m.topic_id JOIN chapters c ON c.id=p.chapter_id
+                    WHERE c.direction_id=?
+                    """, direction)).isEqualTo(4);
+            assertThat(id("""
+                    SELECT count(*) FROM questions q JOIN topics p ON p.id=q.topic_id JOIN chapters c ON c.id=p.chapter_id
+                    WHERE c.direction_id=?
+                    """, direction)).isEqualTo(32);
+        }
+        long middle = id("SELECT id FROM levels WHERE name='Middle'");
+        mvc.perform(get("/catalog").param("level", String.valueOf(middle))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Data Analyst Middle")))
+                .andExpect(content().string(not(containsString("Frontend Junior"))));
+
+        String candidate = "demo_tracks_" + unique();
+        register(candidate);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = id("SELECT id FROM directions WHERE name='Frontend Junior'");
+        long plan = plans.start(owner, direction);
+        long diagnosis = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='DIAGNOSTIC'", direction);
+        finishPlanTest(owner, plan, diagnosis, false);
+        assertThat(plans.find(owner, plan).progress().current()).isZero();
+        for (var row : plans.find(owner, plan).progress().topics()) {
+            long check = id("SELECT id FROM tests WHERE target_topic_id=? AND test_type='TOPIC_INTERVIEW'", row.topic().id());
+            finishPlanTest(owner, plan, check, true);
+        }
+        long finalTest = id("SELECT id FROM tests WHERE target_direction_id=? AND test_type='FINAL'", direction);
+        finishPlanTest(owner, plan, finalTest, true);
+        assertThat(plans.find(owner, plan).plan().status()).isEqualTo("COMPLETED");
+        assertThat(plans.find(owner, plan).progress().current()).isEqualTo(40);
+    }
+
+    @Test
     void searchesCatalogByNameAndDescriptionWithQualification() throws Exception {
         long qualification = id("SELECT level_id FROM directions WHERE id = ?", demoDirection());
         mvc.perform(get("/catalog").param("q", "  BACKEND  "))
@@ -1055,6 +1095,7 @@ class StageTwoIntegrationTest {
             long option = id("""
                     SELECT (value->>'id')::bigint FROM session_answers,jsonb_array_elements(question_snapshot->'options')
                     WHERE session_answers.id=? AND (value->>'correct')::boolean=?
+                    LIMIT 1
                     """, question.id(), correct.test(topic));
             attempts.answer(owner, attempt, question.id(), List.of(option), null);
         }
