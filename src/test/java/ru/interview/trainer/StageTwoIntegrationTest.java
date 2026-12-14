@@ -186,16 +186,23 @@ class StageTwoIntegrationTest {
         long material = id("SELECT id FROM materials WHERE topic_id = ?", topic);
         mvc.perform(get("/catalog").param("level", String.valueOf(level))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Java Backend Junior")));
-        mvc.perform(get("/catalog/directions/{id}", direction)).andExpect(status().isOk())
+        for (String page : List.of("/catalog/directions/" + direction, "/catalog/chapters/" + chapter,
+                "/catalog/topics/" + topic, "/catalog/materials/" + material, "/plans", "/assessment/attempts", "/account")) {
+            mvc.perform(get(page)).andExpect(status().is3xxRedirection())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern("**/login"));
+        }
+        String reader = "catalog_" + unique();
+        register(reader);
+        mvc.perform(get("/catalog/directions/{id}", direction).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Основы Java")))
                 .andExpect(content().string(not(containsString("Эталонный ответ"))));
-        mvc.perform(get("/catalog/chapters/{id}", chapter)).andExpect(status().isOk())
+        mvc.perform(get("/catalog/chapters/{id}", chapter).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Типы и объектная модель Java")));
-        mvc.perform(get("/catalog/topics/{id}", topic)).andExpect(status().isOk())
+        mvc.perform(get("/catalog/topics/{id}", topic).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Типы и равенство объектов")));
-        mvc.perform(get("/catalog/materials/{id}", material)).andExpect(status().isOk())
+        mvc.perform(get("/catalog/materials/{id}", material).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Контракт equals и hashCode")));
-        mvc.perform(get("/catalog/topics/{id}", Long.MAX_VALUE)).andExpect(status().isNotFound());
+        mvc.perform(get("/catalog/topics/{id}", Long.MAX_VALUE).with(user(reader))).andExpect(status().isNotFound());
         mvc.perform(get("/webjars/bootstrap/5.3.8/css/bootstrap.min.css")).andExpect(status().isOk());
     }
 
@@ -252,7 +259,7 @@ class StageTwoIntegrationTest {
                 .andExpect(content().string(containsString("data-reading-state=\"opened\"")));
         mvc.perform(post(firstPage + "/visit").with(user(candidate)).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(firstPage + "/reading").with(user(candidate)).with(csrf()).param("read", "true"))
-                .andExpect(redirectedUrl(firstPage));
+                .andExpect(redirectedUrl(topicPage));
         mvc.perform(post(firstPage + "/visit").with(user(candidate)).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get(topicPage).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-reading-state=\"read\"")))
@@ -260,7 +267,7 @@ class StageTwoIntegrationTest {
         mvc.perform(get(chapterPage).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-reading-state=\"opened\"")));
         mvc.perform(post(secondPage + "/reading").with(user(candidate)).with(csrf()).param("read", "true"))
-                .andExpect(redirectedUrl(secondPage));
+                .andExpect(redirectedUrl(topicPage));
         mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-reading-state=\"read\"")));
         assertThat(plans.find(owner, plan).progress().mastered()).isZero();
@@ -354,11 +361,13 @@ class StageTwoIntegrationTest {
 
         mvc.perform(get("/admin/materials/{id}/edit", material).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("&lt;script&gt;fixture")));
-        mvc.perform(get("/catalog/materials/{id}", material)).andExpect(status().isOk())
+        String reader = "material_" + unique();
+        register(reader);
+        mvc.perform(get("/catalog/materials/{id}", material).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("&lt;script&gt;fixture&lt;/script&gt;")));
         adminPost("/admin/materials/" + material, "title", prefix, "topicId", topic, "content", "Обновлённый материал")
                 .andExpect(redirectedUrl("/admin/materials"));
-        mvc.perform(get("/catalog/materials/{id}", material)).andExpect(status().isOk())
+        mvc.perform(get("/catalog/materials/{id}", material).with(user(reader))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Обновлённый материал")));
 
         adminPost("/admin/levels/" + level + "/delete")
@@ -859,7 +868,7 @@ class StageTwoIntegrationTest {
             long material = id("""
                     INSERT INTO materials(topic_id,title,content_file) VALUES (?,'Памятка','demo/java-core.txt') RETURNING id
                     """, topic);
-            mvc.perform(get("/catalog/materials/{id}", material)).andExpect(status().isOk());
+            mvc.perform(get("/catalog/materials/{id}", material).with(user(candidate))).andExpect(status().isOk());
         }
         closedQuestion(practice, topics.get(1), 1);
 

@@ -148,7 +148,7 @@ public class CatalogController {
     public String markReading(@PathVariable long id, @RequestParam boolean read, Principal principal) {
         var material = catalog.material(id);
         reading.markMaterial(accounts.accountId(principal.getName()), material.getTopicId(), id, read);
-        return "redirect:/catalog/materials/" + id;
+        return read ? "redirect:/catalog/topics/" + material.getTopicId() : "redirect:/catalog/materials/" + id;
     }
 
     @PostMapping("/catalog/reviews/{target}/{id}")

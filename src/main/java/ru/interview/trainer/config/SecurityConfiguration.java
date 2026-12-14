@@ -28,7 +28,7 @@ public class SecurityConfiguration {
                                 + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'")))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/", "/catalog/**", "/login", "/register",
+                        .requestMatchers(HttpMethod.GET, "/", "/catalog", "/login", "/register",
                                 "/css/**", "/js/**", "/images/**", "/webjars/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/login", "/register").permitAll()
                         .anyRequest().authenticated())

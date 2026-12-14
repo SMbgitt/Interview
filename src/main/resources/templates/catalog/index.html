@@ -4,7 +4,7 @@
     <section class="catalog-hero compact-catalog">
         <div class="hero-copy">
             <h1>Подготовка к собеседованию</h1>
-            <p>Выберите программу по своей специальности.</p>
+            <p th:text="${viewer == null ? 'Выберите программу. Для материалов и проверок потребуется вход.' : 'Выберите программу по своей специальности.'}"></p>
         </div>
         <div class="hero-art" aria-hidden="true">
             <div class="desk-art desk-day"></div>
