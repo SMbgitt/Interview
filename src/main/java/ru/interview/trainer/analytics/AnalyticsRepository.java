@@ -21,6 +21,7 @@ class AnalyticsRepository {
     private static final String ATTEMPTS = """
             SELECT t.id,t.user_plan_id,(t.attempt_context->'test'->>'directionId')::bigint direction,
                    t.attempt_context->'test'->>'title' title,t.attempt_context->'test'->>'type' kind,
+                   (t.attempt_context->'test'->>'targetId')::bigint target,
                    t.attempt_context->'program'->>'qualification' qualification,t.status,
                    coalesce(t.completed_at,t.started_at) date,t.final_score,t.scoring_version,t.attempt_context,
                    %s demo
@@ -77,17 +78,37 @@ class AnalyticsRepository {
                 """, (r,i) -> new Choice(r.getLong(1),r.getString(2)));
     }
 
+    List<Choice> topicChoices(long direction) {
+        return jdbc.query("""
+                SELECT t.id,t.name FROM topics t JOIN chapters c ON c.id=t.chapter_id
+                WHERE c.direction_id=:direction ORDER BY c.sort_order,t.sort_order,t.id LIMIT 200
+                """, java.util.Map.of("direction",direction), (r,i) -> new Choice(r.getLong(1),r.getString(2)));
+    }
+
     List<String> qualifications() {
         return jdbc.queryForList("SELECT name FROM levels ORDER BY rank,id LIMIT 200",java.util.Map.of(),String.class);
     }
 
     List<Attempt> attempts(long owner, Filter filter, boolean completed, boolean history, Long id, int limit) {
+        return attempts(owner, filter, completed, history, id, limit, null);
+    }
+
+    List<Attempt> comparisonCandidates(long owner, Filter filter) {
+        return attempts(owner, filter, true, false, null, 100, filter.demoIncluded());
+    }
+
+    private List<Attempt> attempts(long owner, Filter filter, boolean completed, boolean history, Long id, int limit,
+                                   Boolean comparisonDemo) {
         String order = "score".equals(filter.sort()) ? "final_score DESC NULLS LAST,date DESC,id DESC"
                 : "oldest".equals(filter.sort()) ? "date,id" : "date DESC,id DESC";
         var params = parameters(owner, filter, completed, history, id)
-                .addValue("limit", limit).addValue("offset", filter.offset());
+                .addValue("limit", limit).addValue("offset", filter.offset()).addValue("comparisonDemo", comparisonDemo);
         return jdbc.query(FILTERED + """
-                , page AS (SELECT * FROM filtered ORDER BY %s LIMIT :limit OFFSET :offset)
+                , page AS (
+                    SELECT * FROM filtered
+                    WHERE :comparisonDemo::boolean IS NULL OR (demo=:comparisonDemo AND final_score IS NOT NULL)
+                    ORDER BY %s LIMIT :limit OFFSET :offset
+                )
                 SELECT page.*, detail.* FROM page
                 LEFT JOIN LATERAL (
                     SELECT round(sum(s.score_percentage * (s.question_snapshot->>'difficulty')::int)
@@ -223,7 +244,7 @@ class AnalyticsRepository {
                 r.getObject("date",OffsetDateTime.class),r.getBigDecimal("final_score"),r.getString("scoring_version"),
                 r.getBoolean("demo"),r.getBigDecimal("correctness"),r.getBigDecimal("depth"),r.getString("models"),
                 r.getString("topics"),r.getString("errors"),r.getString("question_set"),r.getLong("open_count"),
-                r.getBigDecimal("topic_score"));
+                r.getBigDecimal("topic_score"),r.getObject("target",Long.class));
     }
 
     private static List<String> array(ResultSet r, int column) throws SQLException {

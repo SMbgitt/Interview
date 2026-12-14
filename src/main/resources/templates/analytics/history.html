@@ -6,7 +6,7 @@
     <a th:if="${filter.plan != null}" th:href="@{/plans/{id}(id=${filter.plan})}">← К плану</a>
     <form th:replace="~{analytics/fragments :: filters('/assessment/attempts')}"></form>
     <p th:if="${rows.isEmpty()}">Попыток по выбранным условиям нет. <a th:href="@{/catalog}">Открыть каталог</a></p>
-    <form th:unless="${rows.isEmpty()}" method="get" th:action="@{/assessment/compare}">
+    <a class="btn notebook-primary mb-3" th:href="@{/assessment/compare(direction=${filter.direction},topic=${filter.topic},type=${filter.type})}">Сравнить попытки</a>
         <ul class="panel result-list list-unstyled">
             <li th:each="row : ${rows}">
                 <a th:href="@{/assessment/attempts/{id}(id=${row.id})}">
@@ -19,19 +19,4 @@
                 </a>
             </li>
         </ul>
-        <fieldset class="panel study-panel" th:if="${rows.?[score != null].size() >= 2}">
-            <legend>Сравнить завершённые попытки на этой странице</legend>
-            <div class="analytics-filters">
-                <label>Первая попытка<select class="form-select" name="first" required><option value="">Выберите</option>
-                    <option th:each="row : ${rows}" th:if="${row.score != null}" th:value="${row.id}"
-                            th:text="${row.title + ' · ' + row.score + '% · №' + row.id}"></option>
-                </select></label>
-                <label>Вторая попытка<select class="form-select" name="second" required><option value="">Выберите</option>
-                    <option th:each="row : ${rows}" th:if="${row.score != null}" th:value="${row.id}"
-                            th:text="${row.title + ' · ' + row.score + '% · №' + row.id}"></option>
-                </select></label>
-                <div><button class="btn notebook-primary">Сравнить</button></div>
-            </div>
-        </fieldset>
-    </form>
 </main></html>

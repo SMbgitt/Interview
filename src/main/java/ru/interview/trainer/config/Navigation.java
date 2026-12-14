@@ -19,6 +19,7 @@ public class Navigation {
     String sectionKey(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (path.equals("/") || path.startsWith("/catalog")) return "catalog";
+        if (path.equals("/interview")) return "interview";
         if (path.startsWith("/assessment/attempts") || path.startsWith("/assessment/compare")
                 || path.startsWith("/analytics") || path.startsWith("/recommendations")) return "results";
         if (path.startsWith("/account") || path.startsWith("/plans") || path.startsWith("/assessment")) {

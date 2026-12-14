@@ -39,6 +39,13 @@ public class AttemptController {
         return "assessment/available";
     }
 
+    @GetMapping("/interview")
+    String interview(Model model) {
+        model.addAttribute("interviews",attempts.textInterviews());
+        model.addAttribute("aiMode",dialogue.mode());
+        return "assessment/interview";
+    }
+
     @GetMapping("/assessment/tests/{id}")
     String startPage(@PathVariable long id, @RequestParam(required = false) Long plan, Principal principal, Model model) {
         model.addAttribute("test", attempts.preview(accounts.accountId(principal.getName()), id, plan));
@@ -72,6 +79,7 @@ public class AttemptController {
         var view = attempts.view(owner, id);
         if ("COMPLETED".equals(view.attempt().status())) return "redirect:/assessment/attempts/" + id + "/result";
         model.addAttribute("state", view);
+        model.addAttribute("directInterview", directInterview(view.attempt()));
         model.addAttribute("pending", dialogue.pending(owner, id));
         model.addAttribute("aiMode", dialogue.mode());
         return "assessment/attempt";
@@ -80,11 +88,13 @@ public class AttemptController {
     @PostMapping("/assessment/attempts/{id}/answer")
     String answer(@PathVariable long id, @RequestParam long question,
                   @RequestParam(required = false) List<Long> choices, @RequestParam(required = false) String answer,
+                  @RequestParam(defaultValue = "false") boolean evaluate,
                   Principal principal, RedirectAttributes redirect) {
         try {
             long owner = accounts.accountId(principal.getName());
             if (dialogue.pending(owner, id) == null) {
                 attempts.answer(owner, id, question, choices == null ? List.of() : choices, answer);
+                if (evaluate) queueDirectEvaluation(owner, id, question);
             }
         } catch (ResponseStatusException failure) {
             if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
@@ -95,15 +105,31 @@ public class AttemptController {
 
     @PostMapping("/assessment/attempts/{id}/ai")
     String process(@PathVariable long id, @RequestParam long item, @RequestParam UUID nonce, Principal principal) {
-        dialogue.enqueue(accounts.accountId(principal.getName()), id, item, nonce);
+        long owner = accounts.accountId(principal.getName());
+        dialogue.enqueue(owner, id, item, nonce, directInterview(attempts.view(owner, id).attempt()));
         return "redirect:/assessment/attempts/" + id;
     }
 
     @PostMapping("/assessment/attempts/{id}/clarification")
     String clarification(@PathVariable long id, @RequestParam long item, @RequestParam long clarification,
-                         @RequestParam String answer, Principal principal) {
-        dialogue.answerClarification(accounts.accountId(principal.getName()), id, item, clarification, answer);
+                         @RequestParam String answer, @RequestParam(defaultValue = "false") boolean evaluate,
+                         Principal principal) {
+        long owner = accounts.accountId(principal.getName());
+        dialogue.answerClarification(owner, id, item, clarification, answer);
+        if (evaluate) queueDirectEvaluation(owner, id, item);
         return "redirect:/assessment/attempts/" + id;
+    }
+
+    private void queueDirectEvaluation(long owner, long id, long item) {
+        if (!directInterview(attempts.view(owner, id).attempt())) return;
+        var pending = dialogue.pending(owner, id);
+        if (pending != null && pending.item() == item && pending.canProcess()) {
+            dialogue.enqueue(owner, id, item, pending.nonce(), true);
+        }
+    }
+
+    private static boolean directInterview(AttemptData.Attempt attempt) {
+        return attempt.planId() == null && attempt.context().test().mockInterview();
     }
 
     @PostMapping("/assessment/attempts/{id}/finish")

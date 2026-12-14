@@ -15,6 +15,15 @@
         <div class="panel study-panel"><span>Общий результат</span><strong th:text="${result.attempt.score + '%'}"></strong></div>
         <div class="panel study-panel" th:if="${context.test.diagnostic()}"><span>Начальный уровень</span><strong th:text="${result.initialLevel}"></strong></div>
     </div>
+    <section class="panel study-panel" th:if="${result.interviewMetrics != null}" th:with="metrics=${result.interviewMetrics}">
+        <h2 th:text="${metrics.demonstration ? 'Демонстрационный разбор' : 'Готовность по вопросам интервью'}"></h2>
+        <dl class="preparation-levels">
+            <div><dt>Правильность</dt><dd th:text="${metrics.correctness + '%'}"></dd></div>
+            <div><dt>Глубина объяснения</dt><dd th:text="${metrics.depth + '%'}"></dd></div>
+            <div><dt>Оценено текстовых ответов</dt><dd th:text="${metrics.questions}"></dd></div>
+        </dl>
+        <p th:if="${metrics.demonstration}">Чтобы оценить готовность по содержанию ответов, запусти интервью в режиме OpenRouter.</p>
+    </section>
     <p th:unless="${context.test.diagnostic()}" th:text="${'Ориентир для тренировки: ' + context.threshold + '%'}"></p>
     <h2>Результаты по темам</h2>
     <div class="panel study-panel study-topics">
@@ -23,7 +32,8 @@
             <p th:text="${row.score == null ? 'Не проверена' : row.score + '% · ответов: ' + row.answered}"></p>
             <span class="level-pill" th:if="${context.test.diagnostic() and row.score != null}"
                   th:text="${row.mastered ? 'Освоена · +' + row.topic.levels : 'Требует изучения'}"></span>
-            <span class="level-pill" th:if="${context.test.type == 'MOCK' and row.score != null}"
+            <span class="level-pill" th:if="${context.test.type == 'MOCK' and row.score != null
+                        and (result.interviewMetrics == null or !result.interviewMetrics.demonstration)}"
                   th:text="${row.score >= context.threshold ? 'Сильная сторона' : 'Стоит повторить'}"></span>
         </article>
     </div>

@@ -13,7 +13,8 @@ public final class AttemptData {
             this(id, title, type, directionId, "DIRECTION", directionId);
         }
         public boolean diagnostic() { return "DIAGNOSTIC".equals(type); }
-        public boolean standalone() { return diagnostic() || "PRACTICE".equals(type); }
+        public boolean mockInterview() { return "MOCK".equals(type); }
+        public boolean standalone() { return diagnostic() || mockInterview() || "PRACTICE".equals(type); }
     }
     public record Program(String direction, String qualification) {}
     public record Context(Test test, List<Topic> topics, int budget, int threshold, int minimumEvidence, Program program) {
@@ -38,7 +39,9 @@ public final class AttemptData {
     public record Prompt(long id, int position, String text, String type, List<Choice> options, String hint) {}
     public record TopicResult(Topic topic, long answered, BigDecimal score, boolean mastered) {}
     public record DiagnosticResult(List<TopicResult> topics, long initialLevel) {}
-    public record Result(Attempt attempt, List<TopicResult> topics, long initialLevel, List<Feedback> feedback) {}
+    public record Result(Attempt attempt, List<TopicResult> topics, long initialLevel, List<Feedback> feedback,
+                         InterviewMetrics interviewMetrics) {}
+    public record InterviewMetrics(BigDecimal correctness, BigDecimal depth, int questions, boolean demonstration) {}
     public record Feedback(int position, String text, List<String> selected, List<String> correct,
                            String answer, BigDecimal score, BigDecimal correctness, BigDecimal depth,
                            String reference, String criteria, InterviewHistory.Detail ai,

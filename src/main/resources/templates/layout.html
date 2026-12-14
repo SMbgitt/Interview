@@ -24,6 +24,8 @@
             <a th:if="${administrator and !notebookPage}" th:href="@{/admin}">Администрирование</a>
             <a th:if="${viewer != null and notebookPage}" th:href="@{/account}"
                th:attr="aria-current=${sectionKey == 'preparation' ? 'page' : null}">Подготовка</a>
+            <a th:if="${notebookPage}" th:href="@{/interview}"
+               th:attr="aria-current=${sectionKey == 'interview' ? 'page' : null}">Пробное интервью</a>
             <a th:if="${viewer != null and notebookPage}" th:href="@{/assessment/attempts}"
                th:attr="aria-current=${sectionKey == 'results' ? 'page' : null}">Результаты</a>
             <a th:if="${administrator and !notebookPage}" th:href="@{/admin/analytics}">Статистика</a>

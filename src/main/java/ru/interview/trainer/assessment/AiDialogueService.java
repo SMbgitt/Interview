@@ -83,6 +83,10 @@ public class AiDialogueService {
     }
 
     public void enqueue(long owner, long id, long itemId, UUID nonce) {
+        enqueue(owner, id, itemId, nonce, false);
+    }
+
+    public void enqueue(long owner, long id, long itemId, UUID nonce, boolean continueToEvaluation) {
         var state = pending(owner, id);
         if (state == null || state.item() != itemId || state.busy() || !state.canProcess()
                 || state.unanswered() != null || history.exists(nonce)) return;
@@ -91,6 +95,14 @@ public class AiDialogueService {
             workers.execute(() -> {
                 try {
                     process(owner, id, itemId, nonce);
+                    if (continueToEvaluation) {
+                        var next = pending(owner, id);
+                        var stateAfterCall = history.state(itemId);
+                        if (next != null && next.item() == itemId && next.unanswered() == null
+                                && next.canProcess() && stateAfterCall.closed() && next.error() == null) {
+                            process(owner, id, itemId, next.nonce());
+                        }
+                    }
                 } catch (RuntimeException failure) {
                     LOG.error("AI job failed. Attempt {}, request {}, type {}", id, nonce,
                             failure.getClass().getSimpleName());

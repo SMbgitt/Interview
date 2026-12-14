@@ -733,6 +733,52 @@ class StageTwoIntegrationTest {
         completeOpen(owner, attempt, "Проверочный ответ кандидата");
     }
 
+    @Test
+    void standaloneInterviewAcceptsTextAndQueuesEvaluationWithoutAPlan() throws Exception {
+        String candidate = "text_interview_" + unique();
+        register(candidate);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = planDirection();
+        long chapter = id("INSERT INTO chapters(direction_id,name,sort_order) VALUES (?,'Основы',1) RETURNING id", direction);
+        long topic = id("INSERT INTO topics(chapter_id,name,level_amount,sort_order) VALUES (?,'Объяснения',10,1) RETURNING id", chapter);
+        long test = planTest(direction, "DIRECTION", "MOCK");
+        jdbc.update("UPDATE tests SET title='Интервью с текстовым ответом' WHERE id=?", test);
+        closedQuestion(test, topic, 1);
+        jdbc.update("""
+                INSERT INTO questions(text,test_id,topic_id,difficulty,question_type_id,reference_answer,evaluation_criteria)
+                VALUES ('Объясните свой подход',?,?,2,(SELECT id FROM question_types WHERE question_type='OPEN'),'Скрытый эталон','Критерии')
+                """, test, topic);
+        mvc.perform(get("/interview")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/interview").with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Интервью с текстовым ответом")));
+        mvc.perform(post("/assessment/tests/{id}", test).with(user(candidate)).with(csrf())
+                .param("key", UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
+        long attempt = id("SELECT id FROM user_tests WHERE user_id=?", owner);
+        var question = attempts.view(owner, attempt).question();
+        assertThat(attempts.view(owner, attempt).attempt().planId()).isNull();
+        mvc.perform(get("/assessment/attempts/{id}", attempt).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Отправить на оценку")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Скрытый эталон"))));
+        mvc.perform(post("/assessment/attempts/{id}/answer", attempt).with(user(candidate)).with(csrf())
+                .param("question", Long.toString(question.id())).param("answer", "Ответ своими словами")
+                .param("evaluate", "true")).andExpect(status().is3xxRedirection());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> {
+            var pending = dialogue.pending(owner, attempt);
+            return pending != null && pending.unanswered() != null && !pending.busy();
+        });
+        var pending = dialogue.pending(owner, attempt);
+        mvc.perform(post("/assessment/attempts/{id}/clarification", attempt).with(user(candidate)).with(csrf())
+                .param("item", Long.toString(pending.item())).param("clarification", Long.toString(pending.unanswered().id()))
+                .param("answer", "Ответ на уточнение").param("evaluate", "true")).andExpect(status().is3xxRedirection());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() ->
+                "COMPLETED".equals(attempts.view(owner, attempt).attempt().status()));
+        mvc.perform(get("/assessment/attempts/{id}/result", attempt).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Демонстрационный разбор")))
+                .andExpect(content().string(containsString("90.00%")))
+                .andExpect(content().string(containsString("80.00%")));
+        assertThat(plans.list(owner)).isEmpty();
+    }
+
     private void completeOpen(long owner, long attempt, String answer) {
         for (int step = 0; step < 100; step++) {
             var view = attempts.view(owner, attempt);
@@ -1037,6 +1083,22 @@ class StageTwoIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("Условия проверок различаются")));
         mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+failed).with(user(stranger)))
                 .andExpect(status().isNotFound());
+        long otherDirection = planDirection();
+        long otherChapter = id("INSERT INTO chapters(direction_id,name,sort_order) VALUES (?,'Другое направление',1) RETURNING id", otherDirection);
+        long otherTopic = id("INSERT INTO topics(chapter_id,name,level_amount,sort_order) VALUES (?,'Другая тема',10,1) RETURNING id", otherChapter);
+        long otherTest = planTest(otherDirection, "DIRECTION", "PRACTICE");
+        jdbc.update("UPDATE tests SET title='Проверка из другого направления' WHERE id=?", otherTest);
+        closedQuestion(otherTest, otherTopic, 1);
+        long otherAttempt = attempts.start(owner, otherTest, UUID.randomUUID());
+        fillPlanAttempt(owner, otherAttempt, ignored -> true);
+        assertThat(attempts.finish(owner, otherAttempt)).isTrue();
+        mvc.perform(get("/assessment/compare").param("first",""+passed).param("second",""+otherAttempt).with(user(candidate)))
+                .andExpect(status().isBadRequest()).andExpect(content().string(containsString("одного направления")));
+        mvc.perform(get("/assessment/compare").param("direction",""+direction).param("type","PRACTICE").with(user(candidate)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Первая попытка")))
+                .andExpect(content().string(containsString("Аналитика")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Проверка из другого направления"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Другая тема"))));
         long plan = plans.start(owner,direction);
         for (String page : List.of("/account","/analytics","/recommendations","/assessment/attempts")) {
             mvc.perform(get(page).param("plan",""+plan).with(user(stranger))).andExpect(status().isNotFound());

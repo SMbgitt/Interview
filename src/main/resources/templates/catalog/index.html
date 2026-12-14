@@ -5,6 +5,7 @@
         <div class="hero-copy">
             <h1>Подготовка к собеседованию</h1>
             <p th:text="${viewer == null ? 'Выберите программу. Для материалов и проверок потребуется вход.' : 'Выберите программу по своей специальности.'}"></p>
+            <a class="btn notebook-primary" th:href="@{/interview}">Пройти пробное интервью <span aria-hidden="true">→</span></a>
         </div>
         <div class="hero-art" aria-hidden="true">
             <div class="desk-art desk-day"></div>

@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${test.title}, ~{::main})}">
 <main id="main" class="container main-area study-page">
-    <a class="back-link" th:if="${planId == null}" th:href="@{/assessment/directions/{id}(id=${test.directionId})}">← К тестам программы</a>
+    <a class="back-link" th:if="${planId == null and test.mockInterview()}" th:href="@{/interview}">← К пробным интервью</a>
+    <a class="back-link" th:if="${planId == null and !test.mockInterview()}" th:href="@{/assessment/directions/{id}(id=${test.directionId})}">← К тестам программы</a>
     <a class="back-link" th:if="${planId != null}" th:href="@{/plans/{id}(id=${planId})}">← К плану</a>
     <section class="study-intro compact-catalog">
         <div>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('Сравнение попыток', ~{::main})}">
+<main id="main" class="container main-area study-page preparation-page">
+    <a class="back-link" th:href="@{/assessment/attempts}">← История попыток</a>
+    <h1>Сравнение попыток</h1>
+    <p class="study-error" role="alert" th:if="${compareError != null}" th:text="${compareError}"></p>
+    <form method="get" th:action="@{/assessment/compare}" class="panel study-panel analytics-filters">
+        <label>Направление<select class="form-select" name="direction" required><option value="">Выберите</option>
+            <option th:each="option : ${directions}" th:value="${option.id}" th:text="${option.name}"
+                    th:selected="${filter.direction == option.id}"></option>
+        </select></label>
+        <label>Вид проверки<select class="form-select" name="type" required><option value="">Выберите</option>
+            <option th:each="option : ${types}" th:value="${option}" th:text="${@checkLabels.label(option)}"
+                    th:selected="${filter.type == option}"></option>
+        </select></label>
+        <label th:unless="${topicChoices.isEmpty()}">Тема<select class="form-select" name="topic"><option value="">Все темы</option>
+            <option th:each="option : ${topicChoices}" th:value="${option.id}" th:text="${option.name}"
+                    th:selected="${filter.topic == option.id}"></option>
+        </select></label>
+        <label>С даты<input class="form-control" type="date" name="from" th:value="${filter.from}"></label>
+        <label>По дату<input class="form-control" type="date" name="to" th:value="${filter.to}"></label>
+        <label class="analytics-check"><input type="checkbox" name="demo" value="true" th:checked="${filter.demoIncluded()}">
+            Только демонстрационные попытки</label>
+        <div><button class="btn notebook-control">Найти попытки</button></div>
+    </form>
+    <p th:if="${filter.direction == null or #strings.isEmpty(filter.type)}">Выберите направление и вид проверки.</p>
+    <p th:if="${filter.type == 'TOPIC_INTERVIEW' and filter.direction != null and filter.topic == null}">Для тематической проверки выберите одну тему.</p>
+    <p th:if="${filter.direction != null and !#strings.isEmpty(filter.type) and candidates.size() < 2
+                and (filter.type != 'TOPIC_INTERVIEW' or filter.topic != null)}">По этим фильтрам нужно минимум две завершённые попытки.</p>
+    <form method="get" th:action="@{/assessment/compare}" class="panel study-panel analytics-filters" th:if="${candidates.size() >= 2}">
+        <input type="hidden" name="direction" th:value="${filter.direction}">
+        <input type="hidden" name="type" th:value="${filter.type}">
+        <input type="hidden" name="topic" th:value="${filter.topic}">
+        <input type="hidden" name="from" th:value="${filter.from}">
+        <input type="hidden" name="to" th:value="${filter.to}">
+        <input type="hidden" name="demo" th:value="${filter.demoIncluded()}">
+        <label>Первая попытка<select class="form-select" name="first" required><option value="">Выберите</option>
+            <option th:each="row : ${candidates}" th:value="${row.id}"
+                    th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm') + ' · ' + row.title + ' · ' + row.score + '% · №' + row.id}"></option>
+        </select></label>
+        <label>Вторая попытка<select class="form-select" name="second" required><option value="">Выберите</option>
+            <option th:each="row : ${candidates}" th:value="${row.id}"
+                    th:text="${#temporals.format(row.date,'dd.MM.yyyy HH:mm') + ' · ' + row.title + ' · ' + row.score + '% · №' + row.id}"></option>
+        </select></label>
+        <div><button class="btn notebook-primary">Сравнить</button></div>
+    </form>
+</main>
+</html>

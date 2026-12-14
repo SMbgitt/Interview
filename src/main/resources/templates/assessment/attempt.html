@@ -33,7 +33,10 @@
                     <span th:text="${choice.text}"></span>
                 </label>
             </fieldset>
-            <div class="attempt-action"><button class="btn notebook-primary">Сохранить ответ</button></div>
+            <div class="attempt-action">
+                <button class="btn notebook-primary" th:if="${directInterview}" name="evaluate" value="true">Отправить на оценку</button>
+                <button class="btn notebook-primary" th:unless="${directInterview}">Сохранить ответ</button>
+            </div>
         </form>
     </section>
     <section class="panel study-panel interview-panel" th:if="${pending != null}" th:with="turn=${pending.unanswered()}">
@@ -65,7 +68,10 @@
             <input type="hidden" name="clarification" th:value="${turn.id}">
             <div><label for="clarification-answer">Ваш ответ на уточнение</label>
                 <textarea class="form-control" id="clarification-answer" name="answer" rows="4" required maxlength="4000"></textarea></div>
-            <div class="attempt-action"><button class="btn notebook-primary">Сохранить уточнение</button></div>
+            <div class="attempt-action">
+                <button th:if="${directInterview}" class="btn notebook-primary" name="evaluate" value="true">Отправить уточнение</button>
+                <button th:unless="${directInterview}" class="btn notebook-primary">Сохранить уточнение</button>
+            </div>
         </form>
         <form th:if="${turn == null and !pending.busy and pending.canProcess}"
               th:action="@{/assessment/attempts/{id}/ai(id=${state.attempt.id})}" class="attempt-action" method="post" data-ai-processing>

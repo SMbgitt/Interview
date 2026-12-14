@@ -37,6 +37,18 @@ public class AttemptRepository {
                 this::mapTest, direction);
     }
 
+    List<Test> textInterviews() {
+        return jdbc.query(TESTS + """
+                 WHERE t.test_type='MOCK' AND EXISTS (
+                    SELECT 1 FROM questions q JOIN question_types k ON k.id=q.question_type_id
+                    JOIN topics p ON p.id=q.topic_id JOIN chapters c ON c.id=p.chapter_id
+                    WHERE q.test_id=t.id AND c.direction_id=t.target_direction_id AND k.question_type='OPEN'
+                      AND NOT q.archived AND NOT q.ai_generated
+                      AND btrim(coalesce(q.reference_answer,'')) <> '' AND btrim(coalesce(q.evaluation_criteria,'')) <> ''
+                 ) ORDER BY t.title,t.id
+                """, this::mapTest);
+    }
+
     Optional<Test> test(long id) {
         return jdbc.query(TESTS + " WHERE t.id = ?", this::mapTest, id).stream().findFirst();
     }

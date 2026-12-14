@@ -5,6 +5,7 @@ import static ru.interview.trainer.analytics.AnalyticsData.*;
 import java.security.Principal;
 import java.util.List;
 import java.util.Objects;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -82,14 +83,20 @@ class AnalyticsController {
     }
 
     @GetMapping("/assessment/compare")
-    String compare(@RequestParam long first, @RequestParam long second, Principal principal, Model model) {
+    String compare(@RequestParam(required = false) Long first, @RequestParam(required = false) Long second,
+                   @ModelAttribute("filter") Filter filter, Principal principal, Model model, HttpServletResponse response) {
         long owner = accounts.accountId(principal.getName());
-        if (first == second) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Выберите разные попытки");
-        var filter = new Filter(null,null,null,null,null,null,null,null,null,null,true,null,null);
-        var a = completed(owner,filter,first);
-        var b = completed(owner,filter,second);
-        boolean comparable = a.direction() == b.direction() && a.type().equals(b.type()) && a.demo() == b.demo()
-                && a.version().equals(b.version()) && Objects.equals(a.models(),b.models())
+        if (first == null || second == null) return comparePicker(owner, filter, model);
+        var unfiltered = new Filter(null,null,null,null,null,null,null,null,null,null,true,null,null);
+        var a = completed(owner,unfiltered,first);
+        var b = completed(owner,unfiltered,second);
+        String problem = comparisonProblem(a,b);
+        if (problem != null) {
+            response.setStatus(HttpStatus.BAD_REQUEST.value());
+            model.addAttribute("compareError",problem);
+            return comparePicker(owner, filter, model);
+        }
+        boolean comparable = a.version().equals(b.version()) && Objects.equals(a.models(),b.models())
                 && Objects.equals(a.questionSet(),b.questionSet()) && Objects.equals(a.qualification(),b.qualification());
         var before = errors(a);
         var after = errors(b);
@@ -97,6 +104,40 @@ class AnalyticsController {
                 after.stream().filter(error -> !before.contains(error)).toList(),
                 before.stream().filter(error -> !after.contains(error)).toList()));
         return "analytics/compare";
+    }
+
+    private String comparePicker(long owner, Filter filter, Model model) {
+        boolean invalidPeriod = filter.from() != null && filter.to() != null && filter.from().isAfter(filter.to());
+        if (invalidPeriod) {
+            model.addAttribute("compareError", "Дата начала должна быть раньше даты окончания или совпадать с ней.");
+        }
+        var types = List.of("MOCK","TOPIC_INTERVIEW","PRACTICE","DIAGNOSTIC","FINAL");
+        model.addAttribute("types",types);
+        model.addAttribute("directions",analytics.directions());
+        var topics = filter.direction() == null ? List.<Choice>of() : analytics.topicChoices(filter.direction());
+        model.addAttribute("topicChoices",topics);
+        boolean hasType = filter.type() != null && types.contains(filter.type());
+        if (filter.direction() == null || !hasType || invalidPeriod) {
+            model.addAttribute("candidates",List.of());
+        } else {
+            Long topic = topics.stream().anyMatch(choice -> Objects.equals(choice.id(),filter.topic())) ? filter.topic() : null;
+            var scope = new Filter(null,filter.direction(),null,null,topic,filter.type(),
+                    null,filter.from(),filter.to(),null,filter.demo(),null,null);
+            model.addAttribute("candidates","TOPIC_INTERVIEW".equals(filter.type()) && topic == null ? List.of()
+                    : analytics.comparisonCandidates(owner,scope));
+        }
+        return "analytics/compare-picker";
+    }
+
+    private static String comparisonProblem(Attempt a, Attempt b) {
+        if (a.id() == b.id()) return "Выберите две разные попытки.";
+        if (a.direction() != b.direction()) return "Сравнивайте попытки из одного направления.";
+        if (!a.type().equals(b.type())) return "Сравнивайте попытки одного вида.";
+        if (a.demo() != b.demo()) return "Демонстрационные и зачётные результаты сравниваются отдельно.";
+        if ("TOPIC_INTERVIEW".equals(a.type()) && !Objects.equals(a.target(),b.target())) {
+            return "Для сравнения тематических проверок выберите одну тему.";
+        }
+        return null;
     }
 
     private Attempt completed(long owner, Filter filter, long id) {

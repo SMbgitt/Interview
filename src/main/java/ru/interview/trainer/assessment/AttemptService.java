@@ -62,7 +62,10 @@ public class AttemptService {
         this.quota = quota;
     }
 
-    public List<Test> tests(long direction) { return repository.tests(direction).stream().filter(Test::standalone).toList(); }
+    public List<Test> tests(long direction) {
+        return repository.tests(direction).stream().filter(test -> test.standalone() && !test.mockInterview()).toList();
+    }
+    public List<Test> textInterviews() { return repository.textInterviews(); }
     public List<Test> planTests(long owner, long plan) { return repository.tests(plans.find(owner, plan).plan().directionId()); }
     public java.util.Optional<Attempt> latestInProgress(long owner, long plan) {
         return repository.latestInProgress(owner, plan, aiSettings.mode().name());
@@ -103,6 +106,7 @@ public class AttemptService {
                 : plan.curriculum().topics().stream().map(topic -> new Topic(topic.id(), topic.name(), topic.levels(), 0)).toList();
         Set<Long> included = curriculum.stream().map(Topic::id).collect(Collectors.toSet());
         var bank = repository.bank(test).stream().filter(question -> included.contains(question.snapshot().topicId()))
+                .filter(question -> plan != null || !test.mockInterview() || question.snapshot().open())
                 .filter(question -> eligible(question.snapshot(), test.diagnostic())).toList();
         if (bank.isEmpty()) throw conflict("В тесте пока нет готовых вопросов");
         if (test.diagnostic() && bank.size() < MINIMUM_DIAGNOSTIC_SIZE) {
@@ -266,7 +270,15 @@ public class AttemptService {
                     q.open() ? interviewHistory.detail(item.id()) : null,
                     q.open() ? interviewHistory.transcript(item.id()) : List.of()));
         }
-        return new Result(attempt, topics, diagnostic == null ? 0 : diagnostic.initialLevel(), feedback);
+        var openItems = items.stream().filter(item -> item.snapshot().open()
+                && item.correctness() != null && item.depth() != null).toList();
+        var strategy = scoring(attempt);
+        var metrics = !attempt.context().test().mockInterview() || openItems.isEmpty() ? null : new InterviewMetrics(
+                strategy.total(openItems.stream().map(item -> new ScoringStrategy.Weighted(
+                        item.correctness(),item.snapshot().difficulty())).toList()),
+                strategy.total(openItems.stream().map(item -> new ScoringStrategy.Weighted(
+                        item.depth(),item.snapshot().difficulty())).toList()),openItems.size(),!showKey);
+        return new Result(attempt, topics, diagnostic == null ? 0 : diagnostic.initialLevel(), feedback, metrics);
     }
 
     private Attempt find(long owner, long id, boolean lock) {
