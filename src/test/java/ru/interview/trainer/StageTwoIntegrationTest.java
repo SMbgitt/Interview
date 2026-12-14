@@ -222,6 +222,57 @@ class StageTwoIntegrationTest {
     }
 
     @Test
+    void tracksReadingForEachAccountWithoutAwardingStudyProgress() throws Exception {
+        String candidate = "reader_" + unique();
+        String other = "other_reader_" + unique();
+        register(candidate);
+        register(other);
+        long owner = id("SELECT id FROM users WHERE username=?", candidate);
+        long direction = planDirection();
+        long chapter = id("INSERT INTO chapters(direction_id,name,sort_order) VALUES (?,'Чтение',1) RETURNING id", direction);
+        long topic = id("""
+                INSERT INTO topics(chapter_id,name,level_amount,sort_order)
+                VALUES (?,'Тема с двумя материалами',10,1) RETURNING id
+                """, chapter);
+        long first = id("INSERT INTO materials(topic_id,title,content_file) VALUES (?,'Материал 1','demo/java-core.txt') RETURNING id", topic);
+        long second = id("INSERT INTO materials(topic_id,title,content_file) VALUES (?,'Материал 2','demo/java-core.txt') RETURNING id", topic);
+        long plan = plans.start(owner, direction);
+        String chapterPage = "/catalog/chapters/" + chapter;
+        String topicPage = "/catalog/topics/" + topic;
+        String firstPage = "/catalog/materials/" + first;
+        String secondPage = "/catalog/materials/" + second;
+
+        mvc.perform(get(chapterPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"unopened\"")));
+        mvc.perform(get(topicPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-visit")));
+        mvc.perform(post(topicPage + "/visit").with(user(candidate))).andExpect(status().isForbidden());
+        mvc.perform(post(topicPage + "/visit").with(user(candidate)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(chapterPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"opened\"")));
+        mvc.perform(post(firstPage + "/visit").with(user(candidate)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(post(firstPage + "/reading").with(user(candidate)).with(csrf()).param("read", "true"))
+                .andExpect(redirectedUrl(firstPage));
+        mvc.perform(post(firstPage + "/visit").with(user(candidate)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(topicPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"read\"")))
+                .andExpect(content().string(containsString("data-reading-state=\"unopened\"")));
+        mvc.perform(get(chapterPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"opened\"")));
+        mvc.perform(post(secondPage + "/reading").with(user(candidate)).with(csrf()).param("read", "true"))
+                .andExpect(redirectedUrl(secondPage));
+        mvc.perform(get("/plans/{id}", plan).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"read\"")));
+        assertThat(plans.find(owner, plan).progress().mastered()).isZero();
+        mvc.perform(get(chapterPage).with(user(other))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"unopened\"")));
+        mvc.perform(post(firstPage + "/reading").with(user(candidate)).with(csrf()).param("read", "false"))
+                .andExpect(redirectedUrl(firstPage));
+        mvc.perform(get(chapterPage).with(user(candidate))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-reading-state=\"opened\"")));
+    }
+
+    @Test
     void extraDemoTracksPopulateTheCatalogAndSupportAnOfflinePlan() throws Exception {
         var programNames = List.of("Frontend Junior", "QA Engineer Junior", "Data Analyst Middle");
         var catalog = mvc.perform(get("/catalog")).andExpect(status().isOk()).andReturn().getResponse()

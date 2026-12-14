@@ -77,6 +77,20 @@
 .result-list small { display: block; color: var(--muted); }
 .result-list strong { color: var(--ink); }
 .attempt-action { display: grid; justify-items: end; gap: .65rem; }
+.reading-title, .reading-legend, .reading-legend > span { display: flex; align-items: baseline; gap: .45rem; }
+.reading-legend { flex-wrap: wrap; gap: .45rem 1rem; margin-block: .6rem 1rem; font-size: .9rem; color: var(--muted); }
+.reading-dot {
+    display: inline-block;
+    align-self: center;
+    flex: 0 0 .72rem;
+    width: .72rem;
+    height: .72rem;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+}
+.reading-unopened { background: #fffaf3; }
+.reading-opened { background: #f0bf50; }
+.reading-read { background: #6ea97c; }
 @media (max-width: 760px) {
     .notebook .header-content { flex-wrap: wrap; }
     .notebook .nav-links {

@@ -1,8 +1,21 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${material.title}, ~{::main})}">
 <main id="main" class="container main-area">
+    <th:block th:if="${viewer != null}">
+        <form method="post" th:action="@{/catalog/materials/{id}/visit(id=${material.id})}" data-reading-visit hidden></form>
+        <script defer th:src="@{/js/reading-progress.js}"></script>
+    </th:block>
     <a class="back-link" th:href="@{${parent.path}}" th:text="${'← ' + parent.name}"></a>
     <div class="detail-heading"><h1 th:text="${material.title}"></h1></div>
     <article class="panel material-content" th:text="${content}"></article>
+    <form th:if="${viewer != null}" class="preparation-links mt-3"
+          method="post" th:action="@{/catalog/materials/{id}/reading(id=${material.id})}">
+        <button th:unless="${materialRead}" class="btn notebook-primary" name="read" value="true">Отметить прочитанным</button>
+        <th:block th:if="${materialRead}">
+            <span class="reading-title"><i class="reading-dot reading-read" aria-hidden="true"></i> Прочитано</span>
+            <button class="btn notebook-control" name="read" value="false">Снять отметку</button>
+        </th:block>
+        <a th:href="@{${parent.path}}">Вернуться к теме</a>
+    </form>
 </main>
 </html>

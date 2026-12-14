@@ -23,11 +23,17 @@
             </dl>
         </div>
         <h2>Темы программы</h2>
+        <div th:replace="~{catalog/reading-mark :: legend}"></div>
         <section class="panel study-panel plan-chapter" th:each="chapter : ${chapters}">
             <h3 th:text="${chapter[0].topic.chapter}"></h3>
             <article class="plan-topic" th:each="row : ${chapter}" th:with="test=${thematic[row.topic.id]}">
                 <div>
-                    <h4><a th:href="@{/catalog/topics/{id}(id=${row.topic.id})}" th:text="${row.topic.name}"></a></h4>
+                    <h4><a class="reading-title" th:href="@{/catalog/topics/{id}(id=${row.topic.id})}">
+                        <th:block th:if="${readingStates[row.topic.id] != null}">
+                            <span th:replace="~{catalog/reading-mark :: dot(${readingStates[row.topic.id]})}"></span>
+                        </th:block>
+                        <span th:text="${row.topic.name}"></span>
+                    </a></h4>
                     <span class="plan-state" th:classappend="${row.status.mastered()} ? 'plan-mastered' : ''"
                           th:text="${row.status.mastered() ? 'Освоена' : (plan.status == 'DIAGNOSTIC' ? 'После диагностики' :
                               (row.accessible ? 'Доступна проверка' : 'Проверка откроется по порядку'))}"></span>

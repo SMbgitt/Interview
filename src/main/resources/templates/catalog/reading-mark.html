@@ -1,0 +1,10 @@
+<span xmlns:th="http://www.thymeleaf.org" th:fragment="dot(state)" class="reading-dot"
+      th:classappend="${'reading-' + state.css()}" th:title="${state.label()}"
+      th:attr="data-reading-state=${state.css()}">
+    <span class="visually-hidden" th:text="${state.label() + ': '}"></span>
+</span>
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="legend" class="reading-legend" aria-label="Статусы чтения">
+    <span><i class="reading-dot reading-unopened" aria-hidden="true"></i> Не открыто</span>
+    <span><i class="reading-dot reading-opened" aria-hidden="true"></i> Открыто</span>
+    <span><i class="reading-dot reading-read" aria-hidden="true"></i> Прочитано</span>
+</div>

@@ -14,6 +14,7 @@ import ru.interview.trainer.assessment.AttemptData.Test;
 import ru.interview.trainer.assessment.AttemptService;
 import ru.interview.trainer.auth.AccountService;
 import ru.interview.trainer.catalog.CatalogService;
+import ru.interview.trainer.catalog.ReadingProgress;
 import ru.interview.trainer.learning.PlanData.TopicProgress;
 
 @Controller
@@ -23,14 +24,16 @@ public class PlanController {
     private final CatalogService catalog;
     private final AttemptService attempts;
     private final PreparationNavigation navigation;
+    private final ReadingProgress reading;
 
     public PlanController(PlanService plans, AccountService accounts, CatalogService catalog, AttemptService attempts,
-                          PreparationNavigation navigation) {
+                          PreparationNavigation navigation, ReadingProgress reading) {
         this.plans = plans;
         this.accounts = accounts;
         this.catalog = catalog;
         this.attempts = attempts;
         this.navigation = navigation;
+        this.reading = reading;
     }
 
     @GetMapping("/plans")
@@ -70,6 +73,8 @@ public class PlanController {
             chapters.computeIfAbsent(row.topic().chapterId(), ignored -> new java.util.ArrayList<>()).add(row);
         }
         model.addAttribute("chapters", chapters.values());
+        model.addAttribute("readingStates", reading.topics(owner,
+                summary.progress().topics().stream().map(row -> row.topic().id()).toList()));
         model.addAttribute("diagnostic", first(tests, "DIAGNOSTIC"));
         model.addAttribute("mock", first(tests, "MOCK"));
         model.addAttribute("finalTest", first(tests, "FINAL"));

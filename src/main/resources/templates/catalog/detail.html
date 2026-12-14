@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${heading}, ~{::main})}">
 <main id="main" class="container main-area">
+    <th:block th:if="${viewer != null and visitTopic != null}">
+        <form method="post" th:action="@{/catalog/topics/{id}/visit(id=${visitTopic})}" data-reading-visit hidden></form>
+        <script defer th:src="@{/js/reading-progress.js}"></script>
+    </th:block>
     <a class="back-link" th:href="@{${parent.path}}" th:text="${'← ' + parent.name}"></a>
     <div class="detail-heading">
         <span class="level-pill" th:if="${qualification != null}" th:text="${qualification}"></span>
@@ -15,10 +19,17 @@
     <div class="detail-grid">
         <section>
             <h2 th:text="${section}"></h2>
+            <th:block th:if="${showReading == true and !entries.isEmpty()}">
+                <div th:replace="~{catalog/reading-mark :: legend}"></div>
+            </th:block>
             <p class="panel empty-state" th:if="${#lists.isEmpty(entries)}">Записи пока не добавлены.</p>
             <div class="panel entry-links" th:unless="${#lists.isEmpty(entries)}">
                 <a th:each="entry : ${entries}" th:href="@{${entry.path}}">
-                    <span th:text="${entry.name}"></span><span aria-hidden="true">→</span>
+                    <span class="reading-title">
+                        <th:block th:if="${entry.reading != null}"><span th:replace="~{catalog/reading-mark :: dot(${entry.reading})}"></span></th:block>
+                        <span th:text="${entry.name}"></span>
+                    </span>
+                    <span aria-hidden="true">→</span>
                 </a>
             </div>
         </section>

@@ -78,13 +78,13 @@ class PostgreSqlIntegrationTest {
         assertThat(jdbc.queryForList("""
                 SELECT version FROM flyway_schema_history
                 WHERE success AND version IS NOT NULL ORDER BY installed_rank
-                """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema = current_schema()
                     AND table_type = 'BASE TABLE'
                     AND table_name <> 'flyway_schema_history'
-                """, Integer.class)).isEqualTo(22);
+                """, Integer.class)).isEqualTo(24);
         assertThat(jdbc.queryForList("SELECT question_type FROM question_types", String.class))
                 .containsExactlyInAnyOrder("SINGLE", "MULTIPLE", "OPEN");
     }
