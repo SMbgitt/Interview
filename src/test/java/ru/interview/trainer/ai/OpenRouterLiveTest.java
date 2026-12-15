@@ -19,11 +19,11 @@ class OpenRouterLiveTest {
                 "deepseek/deepseek-chat-v3-0324", "openai/gpt-5.4-mini", Duration.ofSeconds(45), 0, 750, 2, 1, false);
         String key = System.getenv("OPENROUTER_API_KEY");
         assertThat(key != null && !key.isBlank()).as("OPENROUTER_API_KEY is available").isTrue();
-        var client = new OpenRouterClient(RestClient.builder(), new ObjectMapper(), settings, key);
-        var interview = new RouterInterviewer(client, settings).clarify(new InterviewProvider.Input(
+        var client = new ChatCompletionClient(RestClient.builder(), new ObjectMapper(), settings, key);
+        var interview = new ModelInterviewer(client, settings).clarify(new InterviewProvider.Input(
                 "Java Backend", "Транзакции", "Что означает атомарность?", "Операция целиком выполняется или откатывается.", List.of()));
         System.out.println("LIVE interview usage: " + interview.usage());
-        var evaluation = new RouterEvaluator(client, settings).evaluate(new OpenAnswerEvaluator.Input(
+        var evaluation = new ModelEvaluator(client, settings).evaluate(new OpenAnswerEvaluator.Input(
                 "Java Backend", "Junior", 1, "Что означает атомарность транзакции?",
                 "Все изменения применяются вместе, либо ни одно не применяется.", "Объяснить принцип всё или ничего.",
                 "Если одна часть не выполнена, отменяются все изменения транзакции.", List.of()));

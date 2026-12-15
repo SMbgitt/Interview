@@ -5,6 +5,7 @@
     <p>Ответьте на вопросы своими словами. В результате увидите правильность, глубину и рекомендации по темам.</p>
     <p th:if="${aiMode == 'MOCK'}" class="level-pill">Демонстрационный режим: оценки имитируются</p>
     <p th:if="${aiMode == 'OPENROUTER'}">Ответы отправляются в OpenRouter при нажатии «Отправить на оценку».</p>
+    <p th:if="${aiMode == 'DEEPSEEK'}">Ответы отправляются в DeepSeek при нажатии «Отправить на оценку».</p>
     <div class="stack" th:unless="${interviews.isEmpty()}">
         <a th:each="test : ${interviews}" class="panel study-panel"
            th:href="@{/assessment/tests/{id}(id=${test.id})}">

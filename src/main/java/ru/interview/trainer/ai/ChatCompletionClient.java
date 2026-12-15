@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -21,32 +21,43 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Component
-@ConditionalOnProperty(name = "interview.ai.mode", havingValue = "OPENROUTER")
-public class OpenRouterClient {
+@ConditionalOnExpression("!'${interview.ai.mode}'.equalsIgnoreCase('MOCK')")
+public class ChatCompletionClient {
     private final RestClient http;
     private final ObjectMapper json;
     private final AiSettings settings;
     private final URI endpoint;
 
     @Autowired
-    public OpenRouterClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings,
-                            @Value("${OPENROUTER_API_KEY:}") String key) {
+    public ChatCompletionClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings,
+                            @Value("${OPENROUTER_API_KEY:}") String routerKey,
+                            @Value("${DEEPSEEK_API_KEY:}") String deepSeekKey) {
+        this(builder, json, settings, settings.mode() == AiSettings.Mode.DEEPSEEK ? deepSeekKey : routerKey, false);
+    }
+
+    ChatCompletionClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings, String key) {
         this(builder, json, settings, key, false);
     }
 
-    static OpenRouterClient localTest(RestClient.Builder builder, ObjectMapper json, AiSettings settings) {
-        return new OpenRouterClient(builder, json, settings, "local-test-token", true);
+    static ChatCompletionClient localTest(RestClient.Builder builder, ObjectMapper json, AiSettings settings) {
+        return new ChatCompletionClient(builder, json, settings, "local-test-token", true);
     }
 
-    private OpenRouterClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings, String key, boolean test) {
-        if (key.isBlank()) throw new IllegalStateException("Для OPENROUTER требуется OPENROUTER_API_KEY");
-        URI base = settings.baseUrl();
+    private ChatCompletionClient(RestClient.Builder builder, ObjectMapper json, AiSettings settings, String key, boolean test) {
+        boolean deepSeek = settings.mode() == AiSettings.Mode.DEEPSEEK;
+        if (key.isBlank()) throw new IllegalStateException("Для " + settings.mode() + " требуется "
+                + (deepSeek ? "DEEPSEEK_API_KEY" : "OPENROUTER_API_KEY"));
+        URI base = deepSeek && !test ? URI.create("https://api.deepseek.com") : settings.baseUrl();
         boolean official = "https".equalsIgnoreCase(base.getScheme()) && "openrouter.ai".equalsIgnoreCase(base.getHost())
                 && (base.getPort() == -1 || base.getPort() == 443);
         boolean local = test && "http".equals(base.getScheme()) && "127.0.0.1".equals(base.getHost());
-        if ((!official && !local) || base.getUserInfo() != null || base.getRawQuery() != null
-                || base.getRawFragment() != null || !("/api/v1".equals(base.getRawPath()) || "/api/v1/".equals(base.getRawPath()))) {
+        if (!deepSeek && ((!official && !local) || base.getUserInfo() != null || base.getRawQuery() != null
+                || base.getRawFragment() != null || !("/api/v1".equals(base.getRawPath()) || "/api/v1/".equals(base.getRawPath())))) {
             throw new IllegalArgumentException("Разрешён только официальный адрес OpenRouter");
+        }
+        if (deepSeek && test && (!local || base.getUserInfo() != null || base.getRawQuery() != null
+                || base.getRawFragment() != null)) {
+            throw new IllegalArgumentException("Тестовый адрес DeepSeek должен быть локальным");
         }
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(settings.timeout()).followRedirects(HttpClient.Redirect.NEVER).build());
@@ -71,11 +82,16 @@ public class OpenRouterClient {
         request.put("messages", List.of(Map.of("role", "system", "content", instructions),
                 Map.of("role", "user", "content", data)));
         request.put("max_tokens", settings.maxOutputTokens());
-        request.put("provider", Map.of("require_parameters", true, "max_price",
-                Map.of("prompt", AiLimits.MAX_PROMPT_PER_MILLION, "completion", AiLimits.MAX_COMPLETION_PER_MILLION)));
-        if (schema != null) {
-            request.put("response_format", Map.of("type", "json_schema", "json_schema",
-                    Map.of("name", version.replace('-', '_'), "strict", true, "schema", schema)));
+        if (settings.mode() == AiSettings.Mode.DEEPSEEK) {
+            request.put("response_format", Map.of("type", "json_object"));
+            request.put("thinking", Map.of("type", "disabled"));
+        } else {
+            request.put("provider", Map.of("require_parameters", true, "max_price",
+                    Map.of("prompt", AiLimits.MAX_PROMPT_PER_MILLION, "completion", AiLimits.MAX_COMPLETION_PER_MILLION)));
+            if (schema != null) {
+                request.put("response_format", Map.of("type", "json_schema", "json_schema",
+                        Map.of("name", version.replace('-', '_'), "strict", true, "schema", schema)));
+            }
         }
         request.putAll(options);
         String payload;

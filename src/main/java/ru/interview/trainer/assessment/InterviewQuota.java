@@ -28,7 +28,7 @@ class InterviewQuota {
         if (starts.user >= limits.attemptsPerUser() || starts.app >= limits.attemptsPerApp()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Лимит новых попыток. Попробуйте позже");
         }
-        if (evaluations > 0 && mode == AiSettings.Mode.OPENROUTER && !canReserve(owner, evaluations)) {
+        if (evaluations > 0 && mode != AiSettings.Mode.MOCK && !canReserve(owner, evaluations)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Недостаточно дневного бюджета для оценивания");
         }
     }
@@ -50,7 +50,7 @@ class InterviewQuota {
                                    FILTER (WHERE t.user_id=?),0),
                        coalesce(sum(coalesce(c.cost, greatest(c.reserved_cost, ?))),0)
                 FROM interview_ai_calls c JOIN user_tests t ON t.id=c.user_test_id
-                WHERE c.mode='OPENROUTER' AND c.started_at >= now() - interval '24 hours'
+                WHERE c.mode IN ('OPENROUTER','DEEPSEEK') AND c.started_at >= now() - interval '24 hours'
                 """, (row, index) -> new Spend(row.getBigDecimal(1), row.getBigDecimal(2)),
                 AiLimits.CALL_RESERVATION, owner, AiLimits.CALL_RESERVATION);
         BigDecimal reserve = AiLimits.CALL_RESERVATION.multiply(BigDecimal.valueOf(requests));

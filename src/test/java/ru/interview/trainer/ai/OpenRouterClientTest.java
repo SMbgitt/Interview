@@ -23,7 +23,7 @@ class OpenRouterClientTest {
     private final ObjectMapper json = new ObjectMapper();
     private HttpServer server;
     private AiSettings settings;
-    private OpenRouterClient client;
+    private ChatCompletionClient client;
     private volatile JsonNode request;
     private volatile String response;
     private volatile int status;
@@ -44,7 +44,7 @@ class OpenRouterClientTest {
         settings = new AiSettings(AiSettings.Mode.OPENROUTER,
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1"),
                 "deepseek/deepseek-chat-v3-0324", "openai/gpt-5.4-mini", Duration.ofSeconds(3), 0, 900, 12, 2, true);
-        client = OpenRouterClient.localTest(RestClient.builder(), json, settings);
+        client = ChatCompletionClient.localTest(RestClient.builder(), json, settings);
         status = 200;
     }
 
@@ -57,7 +57,7 @@ class OpenRouterClientTest {
                 "https://openrouter.ai/api/v1?redirect=1")) {
             var alternative = new AiSettings(settings.mode(), URI.create(endpoint), settings.interviewerModel(),
                     settings.evaluatorModel(), settings.timeout(), 0, 900, 12, 2, true);
-            assertThatThrownBy(() -> new OpenRouterClient(RestClient.builder(), json, alternative, "unused-fixture"))
+            assertThatThrownBy(() -> new ChatCompletionClient(RestClient.builder(), json, alternative, "unused-fixture"))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -68,7 +68,7 @@ class OpenRouterClientTest {
                 {"correctness":90,"depth":60,"feedback":"Объяснение верное.",
                  "strengths":["Назван механизм"],"mistakes":[],"missingConcepts":[],"recommendations":[]}
                 """);
-        var evaluator = new RouterEvaluator(client, settings);
+        var evaluator = new ModelEvaluator(client, settings);
         var reply = evaluator.evaluate(input());
         var grade = new WeightedScoring().grade(reply.value().correctness(), reply.value().depth());
         assertThat(grade.score()).isEqualByComparingTo("79.20");
@@ -91,7 +91,7 @@ class OpenRouterClientTest {
     @Test
     void interviewerNeverReceivesRubricOrScores() throws Exception {
         respond("stop", "{\"question\":\"Какое ограничение следует учесть?\"}");
-        var reply = new RouterInterviewer(client, settings).clarify(
+        var reply = new ModelInterviewer(client, settings).clarify(
                 new InterviewProvider.Input("Java", "SQL", "Что такое транзакция?", "Мой ответ", List.of()));
         assertThat(reply.value()).isEqualTo("Какое ограничение следует учесть?");
         var data = json.readTree(request.path("messages").path(1).path("content").asText());
@@ -101,8 +101,34 @@ class OpenRouterClientTest {
     }
 
     @Test
+    void deepSeekUsesJsonObjectAndValidatesBothRoles() throws Exception {
+        var direct = new AiSettings(AiSettings.Mode.DEEPSEEK, settings.baseUrl(), settings.interviewerModel(),
+                settings.evaluatorModel(), settings.timeout(), 0, 900, 12, 2, true);
+        var directClient = ChatCompletionClient.localTest(RestClient.builder(), json, direct);
+
+        respond("stop", "{\"question\":\"Какое ограничение следует учесть?\"}");
+        assertThat(new ModelInterviewer(directClient, direct).clarify(
+                new InterviewProvider.Input("Java", "SQL", "Что такое транзакция?", "Мой ответ", List.of()))
+                .value()).isEqualTo("Какое ограничение следует учесть?");
+        assertThat(request.path("model").asText()).isEqualTo("deepseek-flash");
+
+        respond("stop", """
+                {"correctness":90,"depth":60,"feedback":"Объяснение верное.",
+                 "strengths":[],"mistakes":[],"missingConcepts":[],"recommendations":[]}
+                """);
+        var evaluator = new ModelEvaluator(directClient, direct);
+        assertThat(evaluator.evaluate(input()).value().correctness()).isEqualByComparingTo("90");
+        assertThat(request.path("model").asText()).isEqualTo("deepseek-v4-pro");
+        assertThat(request.path("response_format").path("type").asText()).isEqualTo("json_object");
+        assertThat(request.path("thinking").path("type").asText()).isEqualTo("disabled");
+        assertThat(request.has("provider")).isFalse();
+        respond("stop", "   ");
+        assertThatThrownBy(() -> evaluator.evaluate(input())).isInstanceOf(AiFailure.class);
+    }
+
+    @Test
     void rejectsNumbersOutsideSchemaMalformedJsonAndTruncation() throws Exception {
-        var evaluator = new RouterEvaluator(client, settings);
+        var evaluator = new ModelEvaluator(client, settings);
         respond("stop", """
                 {"correctness":101,"depth":-3,"feedback":"x","strengths":[],"mistakes":[],"missingConcepts":[],"recommendations":[]}
                 """);
@@ -117,7 +143,7 @@ class OpenRouterClientTest {
 
     @Test
     void retriesOnlyTransientHttpFailures() {
-        var evaluator = new RouterEvaluator(client, settings);
+        var evaluator = new ModelEvaluator(client, settings);
         response = "{}";
         for (int code : new int[]{401, 403, 402, 429, 503}) {
             status = code;

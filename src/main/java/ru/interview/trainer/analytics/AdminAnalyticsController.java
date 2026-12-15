@@ -43,7 +43,8 @@ class AdminAnalyticsController {
         model.addAttribute("models",jdbc.queryForList("""
                 SELECT mode,model,count(*) total,count(*) FILTER (WHERE status='DONE') success,
                        count(*) FILTER (WHERE status='ERROR') failed,sum(input_tokens) input,
-                       sum(output_tokens) output,sum(cost) known,count(*) FILTER (WHERE cost IS NULL AND mode='OPENROUTER') unknown,
+                       sum(output_tokens) output,sum(cost) known,
+                       count(*) FILTER (WHERE cost IS NULL AND mode IN ('OPENROUTER','DEEPSEEK')) unknown,
                        sum(reserved_cost) reserved
                 FROM interview_ai_calls GROUP BY mode,model ORDER BY mode,total DESC LIMIT 100
                 """));
@@ -54,7 +55,7 @@ class AdminAnalyticsController {
         model.addAttribute("usage",jdbc.queryForMap("""
                 SELECT count(*) FILTER (WHERE started_at >= now()-interval '10 minutes') calls,
                        coalesce(sum(coalesce(cost,greatest(reserved_cost,0.06))) FILTER (
-                           WHERE mode='OPENROUTER' AND started_at >= now()-interval '24 hours'),0) spend
+                           WHERE mode IN ('OPENROUTER','DEEPSEEK') AND started_at >= now()-interval '24 hours'),0) spend
                 FROM interview_ai_calls
                 """));
         model.addAttribute("limits",limits);

@@ -9,7 +9,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AiSettings(Mode mode, URI baseUrl, String interviewerModel, String evaluatorModel,
                          Duration timeout, int maxRetries, int maxOutputTokens, int maxRequests,
                          int maxClarifications, boolean interviewerStructuredOutputs) {
-    public enum Mode { MOCK, OPENROUTER }
+    public enum Mode { MOCK, OPENROUTER, DEEPSEEK }
+
+    public String activeInterviewerModel() {
+        return mode == Mode.DEEPSEEK ? "deepseek-flash" : interviewerModel;
+    }
+
+    public String activeEvaluatorModel() {
+        return mode == Mode.DEEPSEEK ? "deepseek-v4-pro" : evaluatorModel;
+    }
 
     public AiSettings {
         if (mode == null || baseUrl == null || timeout == null || timeout.isNegative() || timeout.isZero()

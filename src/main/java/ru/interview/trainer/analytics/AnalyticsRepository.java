@@ -214,7 +214,7 @@ class AnalyticsRepository {
                 ) snapshot ON true
                 CROSS JOIN LATERAL (SELECT s.evaluation_detail->'evaluation' AS e) detail
                 WHERE s.position IS NOT NULL AND s.answered_at IS NOT NULL
-                    AND s.evaluation_detail->>'mode'='OPENROUTER'
+                    AND s.evaluation_detail->>'mode' IN ('OPENROUTER','DEEPSEEK')
                     AND (:topic::bigint IS NULL OR tp.id=:topic)
                     AND (:chapter::bigint IS NULL OR coalesce(snapshot.chapter,ch.id)=:chapter)
                 ORDER BY coalesce(s.evaluated_at,a.date) DESC,s.id DESC LIMIT :limit OFFSET :offset

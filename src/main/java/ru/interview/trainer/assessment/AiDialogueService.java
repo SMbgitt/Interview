@@ -180,11 +180,11 @@ public class AiDialogueService {
         }
         history.pinMode(id, mode());
         String model = settings.mode() == AiSettings.Mode.MOCK ? "local-mock"
-                : (clarify ? settings.interviewerModel() : settings.evaluatorModel());
+                : (clarify ? settings.activeInterviewerModel() : settings.activeEvaluatorModel());
         if (!history.claim(nonce, id, itemId, clarify ? "INTERVIEW" : "EVALUATE", mode(),
                 model, clarify ? AiPrompts.INTERVIEWER : AiPrompts.EVALUATOR,
                 settings.timeout().toSeconds() + 15,
-                settings.mode() == AiSettings.Mode.OPENROUTER ? AiLimits.CALL_RESERVATION : java.math.BigDecimal.ZERO)) {
+                settings.mode() == AiSettings.Mode.MOCK ? java.math.BigDecimal.ZERO : AiLimits.CALL_RESERVATION)) {
             return null;
         }
         history.error(itemId, null);

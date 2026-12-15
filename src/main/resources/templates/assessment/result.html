@@ -22,7 +22,7 @@
             <div><dt>Глубина объяснения</dt><dd th:text="${metrics.depth + '%'}"></dd></div>
             <div><dt>Оценено текстовых ответов</dt><dd th:text="${metrics.questions}"></dd></div>
         </dl>
-        <p th:if="${metrics.demonstration}">Чтобы оценить готовность по содержанию ответов, запусти интервью в режиме OpenRouter.</p>
+        <p th:if="${metrics.demonstration}">Чтобы оценить готовность по содержанию ответов, запусти новое интервью с подключённой моделью.</p>
     </section>
     <p th:unless="${context.test.diagnostic()}" th:text="${'Ориентир для тренировки: ' + context.threshold + '%'}"></p>
     <h2>Результаты по темам</h2>
