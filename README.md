@@ -12,12 +12,13 @@
 
 ### 1. Установите инструменты
 
-Установите JDK 21, Git и Docker Desktop. В Docker Desktop на Windows подойдёт WSL 2 с Linux-контейнерами. Запустите Docker Desktop и дождитесь запуска движка. Задайте `JAVA_HOME` на каталог JDK и добавьте его `bin` в `PATH`. Откройте новое окно PowerShell и проверьте инструменты.
+Установите JDK 21, Git и Docker Desktop. Для Docker Desktop на Windows используйте WSL 2 с Linux-контейнерами. Запустите Docker Desktop и дождитесь запуска движка. В переменных среды Windows укажите путь к установленному JDK в `JAVA_HOME` и добавьте `%JAVA_HOME%\bin` в `Path`. Откройте новое окно PowerShell и проверьте инструменты.
 
 ```powershell
 java -version
 git --version
 docker compose version
+docker info --format '{{.ServerVersion}}'
 ```
 
 Отдельная установка Maven не нужна. Команда `.\mvnw.cmd` скачает Maven при первом запуске. Для загрузки зависимостей и образов Docker потребуется интернет.
@@ -27,13 +28,13 @@ docker compose version
 ```powershell
 git clone https://github.com/SMbgitt/Interview.git
 cd Interview
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
 Если проект уже скачан, откройте PowerShell в папке с `compose.yaml`. Если `.env` уже существует, сразу откройте его в редакторе и пропустите копирование.
 
-Заполните `POSTGRES_PASSWORD` своим локальным паролем. На первом запуске PostgreSQL создаст базу и пользователя `interview` с этим паролем. Для знакомства с проектом оставьте `SPRING_PROFILES_ACTIVE=demo`, `AI_MODE=MOCK` и пустой `OPENROUTER_API_KEY`. Демонстрационный режим показывает весь сценарий интервью с имитацией оценок и запускается без ключа. Файл `.env` исключён из Git.
+Заполните `POSTGRES_PASSWORD` своим локальным паролем. На первом запуске PostgreSQL создаст базу и пользователя `interview` с этим паролем. Для знакомства с проектом оставьте `SPRING_PROFILES_ACTIVE=demo`, `AI_MODE=MOCK` и пустые `DEEPSEEK_API_KEY` и `OPENROUTER_API_KEY`. В этом режиме интервью использует имитацию оценок и запускается без ключа. Храните пароли и ключи в локальном `.env` или `.env.ui-check`. Для передачи настроек используйте [.env.example](.env.example) с пустыми полями секретов.
 
 ### 3. Запустите PostgreSQL и приложение
 
@@ -44,7 +45,7 @@ notepad .env
 docker compose --profile app up -d --build --wait
 ```
 
-Откройте [каталог на localhost:8080](http://localhost:8080/catalog) и зарегистрируйтесь. После входа доступны программы, учебные материалы, проверки и [пробное интервью](http://localhost:8080/interview). Flyway применит миграции при старте приложения.
+Откройте [каталог на localhost:8080](http://localhost:8080/catalog) и зарегистрируйтесь. После входа доступны программы, учебные материалы, проверки и [пробное интервью](http://localhost:8080/interview). Flyway применит миграции при старте приложения. Состояние контейнеров показывает `docker compose --profile app ps`. Если сайт не открывается, посмотрите журнал через `docker compose --profile app logs --tail 100 app`. Чтобы остановить оба контейнера и сохранить данные, выполните `docker compose --profile app stop`.
 
 Если хотите запускать Spring Boot из PowerShell и держать в Docker только базу, остановите контейнер `app`, если он запущен, и выполните:
 
@@ -57,7 +58,7 @@ docker compose up -d --wait postgres
 
 ### Настройка ключа ИИ
 
-Для прямого подключения к DeepSeek добавьте в используемый локальный файл окружения следующие строки:
+Создайте ключ в кабинете DeepSeek. В корневом `.env` поменяйте `AI_MODE` и вставьте свой ключ после `DEEPSEEK_API_KEY=`. Если используете `--env-file .env.ui-check`, редактируйте этот файл. [Ключи DeepSeek](https://platform.deepseek.com/api_keys)
 
 ```dotenv
 AI_MODE=DEEPSEEK
@@ -125,11 +126,11 @@ docker compose --env-file .env.ui-check -p interview-ui-check --profile app up -
 
 Имя проекта, заданное через `-p`, определяет группу контейнеров, сеть и именованные тома. Приложение обращается к сервису `postgres:5432` в сети своей группы. Другие группы имеют свои базы и не видят пользовательские данные этого окружения. С Windows подключайтесь через внешний порт, заданный в `POSTGRES_PORT`. Порт сайта отдельно задаётся в `APP_PORT`.
 
-Для окружения `interview-ui-check` на рабочем компьютере используется игнорируемый локальный файл `.env.ui-check`. Для нового окружения можно скопировать `.env.example` в игнорируемый `.env` и заполнить настройки. На одном компьютере у одновременно работающих окружений должны быть разные внешние порты.
+Для отдельного окружения `interview-ui-check` скопируйте `.env.example` в `.env.ui-check`, если файл ещё не создан. Заполните `POSTGRES_PASSWORD` и добавьте `APP_PORT=18060` и `POSTGRES_PORT=15440`, если эти порты свободны. На одном компьютере у одновременно работающих окружений должны быть разные внешние порты. Перед первым запуском соберите JAR командой `.\mvnw.cmd -DskipTests package`.
 
 ```powershell
 docker compose ls -a
-docker compose --env-file .env.ui-check -p interview-ui-check --profile app up -d --wait
+docker compose --env-file .env.ui-check -p interview-ui-check --profile app up -d --build --wait
 docker compose --env-file .env.ui-check -p interview-ui-check ps
 docker compose --env-file .env.ui-check -p interview-ui-check exec postgres psql -U interview -d interview
 docker compose --env-file .env.ui-check -p interview-ui-check --profile app stop
@@ -141,11 +142,13 @@ docker compose --env-file .env.ui-check -p interview-ui-check --profile app stop
 
 Если Compose сообщает `Set POSTGRES_PASSWORD`, заполните пароль в используемом файле окружения. Если порт занят или зарезервирован, добавьте в локальный файл `POSTGRES_PORT` или `APP_PORT` со свободным значением и снова выполните `up`. Сайт в Docker будет доступен на новом `APP_PORT`. При запуске через `.\run-local.ps1` порт приложения можно задать в PowerShell через `$env:SERVER_PORT = "8081"`. Изменение `POSTGRES_PASSWORD` в файле окружения само по себе не меняет пароль в существующей базе.
 
+Если Docker сообщает `Docker Desktop is manually paused`, возобновите работу движка в окне Docker Desktop и повторите команду запуска.
+
 Для использования старого тома из папки `requirements` задайте `$env:COMPOSE_PROJECT_NAME = "requirements"` перед запуском.
 
 ## Личный кабинет и аналитика
 
-Личный кабинет `/account` объединяет подготовку по выбранному плану, последние попытки и рекомендации. На странице `/analytics` доступны фильтры, графики и таблицы. В истории `/assessment/attempts` можно продолжить попытку или сравнить две завершённые. Административная статистика доступна по адресу `/admin/analytics`. Аналитика и история читают сохранённые результаты и не обращаются к OpenRouter.
+Личный кабинет `/account` объединяет подготовку по выбранному плану, последние попытки и рекомендации. На странице `/analytics` доступны фильтры, графики и таблицы. В истории `/assessment/attempts` можно продолжить попытку или сравнить две завершённые. Административная статистика доступна по адресу `/admin/analytics`. Аналитика и история используют сохранённые результаты.
 
 ## Интеграционные тесты
 

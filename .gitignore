@@ -1,6 +1,7 @@
 /target/
 /.idea/
 *.iml
-/.env
-/.env.ui-check
+.env
+.env.*
+!/.env.example
 /var/
